@@ -73,7 +73,12 @@ def challenge_prompt(key, record, data):
         "4. Read the full branch diff against its base and the uncommitted changes. For each criterion, find "
         "the code and the test that prove it. Look for missed cases, wrong assumptions, dead code, scope "
         "creep, security and data risks, and tests that pass without checking the behaviour.",
-        f"5. Run the focused tests and `{data} ship-check`. Try to break the change with the cases you found.",
+        f"5. Book the shared app and run the tests for the changed code. When the diff touches shared files "
+        f"(layouts, routes, shared controllers, helpers, models or config), also run the tests for the other "
+        f"places that use them. Do not run the whole suite. Release the app after, also after a failure. "
+        f"For each failure, run it on the base code too: "
+        f"the branch causes it, or it is pre-existing. Put every failure in challenge.md. Then run "
+        f"`{data} ship-check` and try to break the change with the cases you found.",
         "6. Fix each defect that is inside the ticket's scope, with a test that failed before the fix. Ask "
         "before a fix that changes product behaviour or the plan.",
         f"7. Write the ticket folder's challenge.md: each claim you checked, proved or wrong, the evidence, "
@@ -108,8 +113,20 @@ def worker_prompt(key, record, data, has_plan=False):
         "both the base's change and this ticket's change survive, run the focused and full checks, then finish "
         "with the command it prints. When a conflict needs a product decision, run the abort command it prints, "
         f"then `{report} ship-check waiting --note \"Conflict in <files>: <the decision>\"` and ask. Exit 1 or 2: "
-        f"report it as waiting with its message. Then run `{data} ship-check` and review its report and the full "
-        "branch diff against the plan. Fix what is in scope and run the checks again. Do not run the ship workflow.",
+        f"report it as waiting with its message. Then run `{data} ship-check`. Do not review the diff yourself: "
+        "start one review subagent with the Agent tool and model \"opus\" (Claude Opus 5.5). It knows nothing "
+        "of this session, so its prompt must hold everything it needs: the worktree path, the ticket key, the "
+        "base branch, the ticket folder path, the full ship-check report, and your list of each acceptance "
+        "criterion with the files and tests you say prove it. Tell it to read by itself, not from your "
+        f"summary: `{data} ticket {key} --json`, plan.md and its Updates, `{data} questions {key}`, the "
+        "project's AGENTS.md or CLAUDE.md, `git diff <base>...HEAD`, `git diff HEAD` and the changed files in "
+        "full. Tell it to check each criterion against the code and its test, then look for correctness, "
+        "security, permission, data and regression risks, missed cases, scope creep and tests that pass "
+        "without checking the behaviour. Tell it that it must not edit, commit or push anything, and that it "
+        "must return each finding with file:line, severity (must-fix, should-fix, nit), the evidence and a "
+        "suggested fix. Write its findings to the ticket folder's review.md. Fix each must-fix and should-fix "
+        "finding that is in scope, with a test that failed before the fix, and run the checks again. Write in "
+        "review.md what you fixed and why you left each other finding. Do not run the ship workflow.",
         "5. challenge: a separate challenger agent reviews your work. Never run it yourself.",
         f"6. qa-review: only after the person shipped (an open PR). Run `{report} qa-review working`, then "
         f"`{data} review-app {key} --json`. With no open PR or no review app yet, run `{report} qa-review "

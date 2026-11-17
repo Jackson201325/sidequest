@@ -7,7 +7,8 @@
   sidequest crew --continue         continue the last manager chat (Claude Code); --new starts a
                                     new one; with neither, a terminal is asked when a last chat exists
   sidequest crew APP-1 APP-2        start a worker (crew.worker_command) in each ticket's worktree
-                                    window; it runs start, implement, qa-local and ship-check and
+                                    window; it runs start, implement, qa-local and ship-check (its
+                                    review runs in an Opus 5.5 subagent, written to review.md) and
                                     stops when it needs you or is ready; after a ready ship-check it
                                     starts the challenger (crew.challenge_command, default Opus),
                                     which assumes the work is wrong and checks it before you ship

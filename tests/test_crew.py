@@ -44,6 +44,18 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn(DATA + " qa-shot DEMO-9", qa)
         self.assertIn("qa/report.md", qa)
 
+    def test_ship_check_review_runs_in_an_opus_subagent_with_the_whole_context(self):
+        prompt = crew.worker_prompt("DEMO-9", None, DATA)
+        check = prompt[prompt.index("4. ship-check"):prompt.index("5. challenge")]
+        self.assertIn('model "opus"', check)
+        self.assertIn("Opus 5.5", check)
+        for context in (DATA + " ticket DEMO-9 --json", "plan.md", DATA + " questions DEMO-9",
+                        DATA + " ship-check", "git diff", "AGENTS.md"):
+            self.assertIn(context, check)
+        self.assertIn("Do not review the diff yourself", check)
+        self.assertIn("must not edit", check)
+        self.assertIn("review.md", check)
+
     def test_a_ready_ship_check_goes_to_a_challenger_that_assumes_the_work_is_wrong(self):
         record = {"key": "DEMO-9", "step": "ship-check", "state": "ready", "note": "Ready to ship"}
         self.assertEqual(crew.first_step(record, True), "challenge")
@@ -55,6 +67,14 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn("challenge.md", prompt)
         self.assertIn("Never commit, push", prompt)
         self.assertNotIn("skill qa-review-app", prompt)
+
+    def test_the_challenger_runs_the_tests_that_matter_not_the_full_suite(self):
+        record = {"key": "DEMO-9", "step": "ship-check", "state": "ready"}
+        prompt = crew.worker_prompt("DEMO-9", record, DATA)
+        self.assertNotIn("full test suite", prompt)
+        self.assertIn("tests for the changed code", prompt)
+        self.assertIn("shared files", prompt)
+        self.assertIn("Do not run the whole suite", prompt)
 
     def test_a_ready_challenge_continues_at_qa_review_on_the_review_app(self):
         record = {"key": "DEMO-9", "step": "challenge", "state": "ready", "note": "2 fixed"}

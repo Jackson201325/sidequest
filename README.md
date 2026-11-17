@@ -811,7 +811,10 @@ prompt into its agent session instead of splitting another pane, and prints "pro
 worker pane" instead of "worker started". Workers need tmux
 or Herdr; outside them, `sidequest crew` runs the manager in the current terminal.
 `crew.manager_command` (default `claude --model claude-opus-5-5`) and `crew.worker_command`
-(default `claude --model claude-sonnet-5-5`) choose the agents.
+(default `claude --model claude-sonnet-5-5`) choose the agents. At ship-check a Claude worker does not
+review its own diff: it starts one read-only Opus 5.5 review subagent with the ticket, plan, questions,
+ship-check report and full branch diff, writes the findings to the ticket folder's review.md and fixes
+the in-scope ones.
 
 ### Meeting companion (`sidequest meeting`)
 

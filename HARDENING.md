@@ -757,6 +757,10 @@ crew manager: <command>" and creates nothing. crew.claude_code is the one test f
 word that is not `env`, an option or NAME=value. A worker command such as `env A=1 claude` now gets its
 hooks, and a manager command such as `aider --model claude` no longer gets --session-id. This closes the open
 notes above about these two.
+2026-11-16: Crew ship-check review on Opus. tests/test_crew.py failed first. A Sonnet worker reviewed its
+own diff at ship-check. crew.worker_prompt now makes it start one Agent subagent with model "opus" and give it
+the worktree, ticket, base, plan, questions, ship-check report and criteria; the subagent reads the sources and
+the full diff itself and edits nothing. The worker writes its findings and the fixes to review.md.
 2026-11-17: Team chat lookup in skills. New setting workspace.chat (teams or slack; anything else is
 rejected). skills.commands_block adds "Team chat: Microsoft Teams" (or Slack) to Project commands.
 agents/RULES.md, sidequest-start and sidequest-implement tell the agent to search that chat for the ticket key
@@ -771,3 +775,6 @@ ticket KEY, done --until) keeps the last read time in the state folder, digests 
 and ticket notes in the ticket folder's chat.md, never in a repository. `done` refuses a time after now or
 before the last read, so only a finished read moves the start; the first read covers 24 hours. The skill
 keeps chats between people and skips bots, apps and system notices; it never sends, reacts or marks read.
+2026-11-17: Challenger test scope. tests/test_crew.py failed first. crew.challenge_prompt step 5 no longer
+runs the full suite on every challenge, which held the shared app for a long time. It runs the tests for the
+changed code, plus the tests for other places that use shared files the diff touches.
