@@ -49,6 +49,8 @@ This is the only Jira change this skill makes.
   user's edits. If it has meetings.md, read it like ticket comments; later notes win,
   and anything that contradicts the ticket becomes an open question.
 - Run `{{SIDEQUEST_DATA}} questions APP-123 list` to see questions already logged.
+- When Project commands names a team chat, search it for the ticket key and its key
+  nouns, read-only, as RULES.md says. Treat findings like meetings.md.
 - Run `{{SIDEQUEST_DATA}} worktree APP-123 --json`:
   - `worktree` or `main-checkout`: use it and report "reused". If its tree is clean,
     `git -C <path> pull --ff-only` may update it; never reset or force anything.

@@ -51,10 +51,13 @@ def commands_block():
         lines.append('- Shared app: run `' + DATA + ' app` before tests or opening the app, and `' + DATA +
                      ' app --release` when done, also after a failure (exit 75: another worktree has it; retry or '
                      'use `app --wait`; never `--force`).')
+    if config.get('workspace', 'chat'):
+        lines.append('- Team chat: ' + config.CHATS[config.get('workspace', 'chat')] +
+                     ' (search it read-only as RULES.md says)')
     if not lines:
         return ''
     return ('## Project commands: ' + (config.PROJECT or 'this project') + '\n\n'
-            'Where the steps below say tests, lint or the app, use these.\n\n' + '\n'.join(lines) + '\n\n')
+            'Where the steps below say tests, lint, the app or team chat, use these.\n\n' + '\n'.join(lines) + '\n\n')
 
 
 def instructions(name):

@@ -91,7 +91,7 @@ class ProfileTests(unittest.TestCase):
 
     def test_skill_command_names_the_project_commands_first(self):
         self.write('projects/beta/config.json', {
-            'workspace': {'repository': str(self.home / 'beta')},
+            'workspace': {'repository': str(self.home / 'beta'), 'chat': 'teams'},
             'checks': {'test': 'make test FILES="{files}"', 'lint': 'make lint-changed'},
             'app': {'switch_command': 'make up'}})
 
@@ -103,8 +103,18 @@ class ProfileTests(unittest.TestCase):
         self.assertIn('- Tests: `make test FILES="{files}"`', beta)
         self.assertIn('- Lint: `make lint-changed`', beta)
         self.assertIn(' app --release', beta)
+        self.assertIn('- Team chat: Microsoft Teams', beta)
         self.assertLess(beta.index('Project commands'), beta.index('# Ship a ticket'))
         self.assertNotIn('## Project commands', skill('alpha-repo'), 'nothing configured, no block')
+
+    def test_team_chat_must_be_a_known_tool(self):
+        from sidequest import config
+        path = self.home / 'chat.json'
+        path.write_text(json.dumps({'workspace': {'chat': 'email'}}))
+        with self.assertRaisesRegex(ValueError, 'workspace.chat must be teams or slack'):
+            config.load(path)
+        path.write_text(json.dumps({'workspace': {'chat': 'slack'}}))
+        self.assertEqual(config.load(path)['workspace']['chat'], 'slack')
 
     def test_skill_command_adds_the_project_additions(self):
         addon = self.config / 'projects/alpha/skills/ship.md'

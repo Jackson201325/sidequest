@@ -91,7 +91,10 @@ company-specific agent assumptions are excluded. Nine reusable `sidequest-*` ski
 are bundled under agents/skills/<name>/SKILL.md. The dashboard's agent menu renders
 the selected canonical skill; the optional installer binds absolute helper paths
 for Codex/Claude, checks drift and preserves user edits. `agents/RULES.md` supplies
-shared workflow rules. Explicit tmux/Claude/browser actions remain optional.
+shared workflow rules. workspace.chat (teams or slack) names the project's team chat in the
+skill's Project commands block; RULES.md tells agents to search it read-only through the
+session's own connector, or else its browser tool, when a requirement is unclear.
+Sidequest has no chat transport. Explicit tmux/Claude/browser actions remain optional.
 Outside tmux, workspace and agent actions hand the current terminal to a child
 shell or the configured agent, then restore the dashboard on exit. tmux is not
 required. `workspace.agent_command` selects the agent CLI (default claude).

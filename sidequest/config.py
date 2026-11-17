@@ -83,7 +83,7 @@ KEYS = {
     'heroku': ('pipeline',),
     'workspace': ('repository', 'plans_dir', 'worktrees_dir', 'base_ref', 'agent_command', 'terminal',
                   'tmux_session', 'browser', 'copy_files', 'agent_tasks', 'reports_dir', 'report_command', 'windows', 'on_up',
-                  'launch', 'attach_to'),
+                  'launch', 'attach_to', 'chat'),
     'app': ('url', 'switch_command', 'current_command', 'running_command', 'required_files', 'ttl_minutes',
             'wait_minutes'),
     'qa': ('browser', 'email'),
@@ -94,6 +94,8 @@ KEYS = {
     'sync': ('tickets_jql', 'open_prs', 'update', 'cleanup', 'every_minutes'),
     'sessions': (),  # personal tmux sessions: {name: workspace.windows-style list}; not set from the environment
 }
+# workspace.chat values: the team chat agents search, read-only, through their own tool.
+CHATS = {'teams': 'Microsoft Teams', 'slack': 'Slack'}
 # Credentials, read where they are used; they never enter settings.
 NOT_SETTINGS = {'SIDEQUEST_JIRA_TOKEN', 'SIDEQUEST_QA_PASSWORD', 'SIDEQUEST_HEROKU_TOKEN'}
 
@@ -197,6 +199,8 @@ def load(path, environ=None, project=None):
     repository = data.get('github', {}).get('repository', '')
     if data.get('workspace', {}).get('terminal', 'auto') not in ('auto', 'shell', 'tmux', 'herdr'):
         raise ValueError('workspace.terminal must be auto, shell, tmux or herdr')
+    if data.get('workspace', {}).get('chat', '') not in ('',) + tuple(CHATS):
+        raise ValueError('workspace.chat must be ' + ' or '.join(CHATS))
     if data.get('workspace', {}).get('launch', 'dashboard') not in ('dashboard', 'session'):
         raise ValueError('workspace.launch must be dashboard or session')
     if repository and not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):

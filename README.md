@@ -302,7 +302,7 @@ test commands, branch conventions and environment booking rules.
 | Skill | Use it for |
 | --- | --- |
 | `sidequest-start` | Read a ticket, reuse/create its worktree and write a plan |
-| `sidequest-implement` | Build a started ticket test-first from its plan, meetings, questions and new comments |
+| `sidequest-implement` | Build a started ticket test-first from its plan, meetings, questions, new comments and team chat |
 | `sidequest-qa-local` | Check acceptance criteria and capture local QA evidence |
 | `sidequest-qa-review-app` | Check an open PR on its Heroku review app |
 | `sidequest-ship` | Review, test, prepare scoped commits and a PR |
@@ -317,6 +317,12 @@ the agent and returns when it exits. The command defaults to `claude`; set
 `workspace.agent_command` to `codex`, or another CLI command that accepts the prompt
 as its final argument. Those instructions are bundled; global skill installation
 is not required. tmux uses windows/panes; Herdr uses tabs/panes in the caller's workspace.
+
+Set `workspace.chat` to `teams` or `slack` to name the project's team chat. The
+skills then search it, read-only, for the ticket before they ask you a question.
+The agent uses its own connector or MCP server for that chat; without one, it reads
+the chat's web app through a browser tool such as Claude in Chrome, where you are
+already signed in. Sidequest never reads or sends chat messages itself.
 
 To use your own workflows instead, set `workspace.agent_tasks` to a list of
 `{"label", "prompt", "skill"}` objects. `{key}` in the prompt becomes the ticket key, and

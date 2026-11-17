@@ -757,3 +757,10 @@ crew manager: <command>" and creates nothing. crew.claude_code is the one test f
 word that is not `env`, an option or NAME=value. A worker command such as `env A=1 claude` now gets its
 hooks, and a manager command such as `aider --model claude` no longer gets --session-id. This closes the open
 notes above about these two.
+2026-11-17: Team chat lookup in skills. New setting workspace.chat (teams or slack; anything else is
+rejected). skills.commands_block adds "Team chat: Microsoft Teams" (or Slack) to Project commands.
+agents/RULES.md, sidequest-start and sidequest-implement tell the agent to search that chat for the ticket key
+before it asks the user, only through a tool the session already has. Read-only: no send, react or edit.
+Findings are recorded with `questions answer --via <chat>`. tests/test_profiles.py failed first. Sidequest
+adds no chat transport. Without a connector the agent reads the chat's web app through its browser tool
+(for example Claude in Chrome) where the person is signed in; with neither it says so and continues.

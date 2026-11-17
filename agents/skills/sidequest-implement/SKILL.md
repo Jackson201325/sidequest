@@ -24,6 +24,8 @@ The plan is the starting point, not the only source. Read all of it before you e
   description changes made after the plan.
 - The numbered `APP-123 (n)` markers in the worktree, in order, and the code around them.
 - `git -C <worktree> status` and the branch diff: earlier work on this ticket.
+- The team chat, when Project commands names one: search the ticket key and its key
+  nouns, read-only, as RULES.md says. Newer messages win like meeting notes.
 If a source cannot be read, say which one and why. Do not continue as if it were empty.
 
 ## 2. Reconcile before you build
@@ -31,7 +33,8 @@ List each difference between the plan and the newer sources (edits, meeting note
 answers, new comments). Update plan.md: keep the user's text, change the affected
 criteria, and add a dated line under Updates for each difference.
 For each open question, decide whether it blocks a criterion. Build the criteria it
-does not block. Ask the user about the blocking ones; do not guess an answer. Log a new
+does not block. Search the team chat for each blocking one first (RULES.md); record an answer
+found there. Ask the user about the rest; do not guess an answer. Log a new
 question with `{{SIDEQUEST_DATA}} questions APP-123 add "<question>" --source
 sidequest-implement --context "<what is missing, and where>"`.
 
