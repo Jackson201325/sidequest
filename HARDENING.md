@@ -778,3 +778,6 @@ keeps chats between people and skips bots, apps and system notices; it never sen
 2026-11-17: Challenger test scope. tests/test_crew.py failed first. crew.challenge_prompt step 5 no longer
 runs the full suite on every challenge, which held the shared app for a long time. It runs the tests for the
 changed code, plus the tests for other places that use shared files the diff touches.
+2026-11-17: Challenger fixes every defect. tests/test_crew.py failed first. Step 6 no longer limits fixes to
+the ticket's scope or asks before a product or plan change; it fixes each defect with a failing test first and
+lists the product and plan changes in challenge.md. It still never commits, pushes or changes Jira.

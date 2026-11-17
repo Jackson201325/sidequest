@@ -79,8 +79,8 @@ def challenge_prompt(key, record, data):
         f"For each failure, run it on the base code too: "
         f"the branch causes it, or it is pre-existing. Put every failure in challenge.md. Then run "
         f"`{data} ship-check` and try to break the change with the cases you found.",
-        "6. Fix each defect that is inside the ticket's scope, with a test that failed before the fix. Ask "
-        "before a fix that changes product behaviour or the plan.",
+        "6. Fix every defect you find, with a test that failed before the fix. Do not stop to ask first; "
+        "write each fix that changes product behaviour or the plan in challenge.md so the person sees it.",
         f"7. Write the ticket folder's challenge.md: each claim you checked, proved or wrong, the evidence, "
         "and what you fixed.",
         f"Then run `{report} challenge ready --note \"<n> wrong, <m> fixed, <k> open\"`, give a short summary "

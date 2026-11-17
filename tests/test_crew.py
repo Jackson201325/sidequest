@@ -76,6 +76,12 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn("shared files", prompt)
         self.assertIn("Do not run the whole suite", prompt)
 
+    def test_the_challenger_fixes_every_defect_without_asking_first(self):
+        record = {"key": "DEMO-9", "step": "ship-check", "state": "ready"}
+        prompt = crew.worker_prompt("DEMO-9", record, DATA)
+        self.assertIn("Fix every defect you find", prompt)
+        self.assertNotIn("Ask before a fix", prompt)
+
     def test_a_ready_challenge_continues_at_qa_review_on_the_review_app(self):
         record = {"key": "DEMO-9", "step": "challenge", "state": "ready", "note": "2 fixed"}
         self.assertEqual(crew.first_step(record, True), "qa-review")
