@@ -310,6 +310,7 @@ test commands, branch conventions and environment booking rules.
 | `sidequest-triage` | Investigate a supplied error and reproduce it with fixtures |
 | `sidequest-where` | Resume a ticket: print its state, last activity, blockers and next step (read-only) |
 | `sidequest-manage` | The crew manager: see every ticket and worker, say what needs you, start or resume workers |
+| `sidequest-chat` | Read the team chat since the last read, keep chats between people, save a digest and ticket notes (read-only) |
 
 In the dashboard, Space `s` runs a selected workflow through your configured agent
 in the ticket's local worktree. In shell mode, the dashboard hands its terminal to
@@ -323,6 +324,16 @@ skills then search it, read-only, for the ticket before they ask you a question.
 The agent uses its own connector or MCP server for that chat; without one, it reads
 the chat's web app through a browser tool such as Claude in Chrome, where you are
 already signed in. Sidequest never reads or sends chat messages itself.
+
+With `workspace.chat` set, each `sidequest up` that syncs from Jira and GitHub also
+opens a `chat` window. There the agent reads the chat from the last read to now with
+`sidequest-chat`. It keeps chats between people and skips bots, apps and system
+notices. It saves a digest to the data folder's `chat/` and adds messages that name a
+ticket to that ticket folder's `chat.md`. The last read time moves only after a full
+read (`sidequest-data chat done`), so a stopped or failed read starts again from the
+same time. `--offline`, `--dry-run` and a recent `--when-due` sync do not read the
+chat. The agent needs a browser tool for the web app; for Claude Code, for example,
+set `workspace.agent_command` to `claude --chrome`.
 
 To use your own workflows instead, set `workspace.agent_tasks` to a list of
 `{"label", "prompt", "skill"}` objects. `{key}` in the prompt becomes the ticket key, and

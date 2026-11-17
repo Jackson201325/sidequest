@@ -7,7 +7,9 @@ branch is reused (local, then origin), a new one is fix/ for a Bug and feature/ 
 workspace.copy_files are copied in. Tickets with a merged PR are skipped. Then the tmux session
 (workspace.tmux_session; with workspace.terminal herdr, a Herdr workspace of that name with one tab per
 window) gets one window per worktree, in the order the tickets were assigned to you,
-plus workspace.windows; windows are reused and moved, never closed. workspace.on_up commands run
+plus workspace.windows; windows are reused and moved, never closed, except the `chat` window: with
+workspace.chat set, each online sync replaces it with an agent that reads the team chat since the last
+read (the sidequest-chat skill; --offline and a recent --when-due skip it). workspace.on_up commands run
 last, and the session is attached (or switched to inside tmux). Nothing is removed or pushed. --dry-run prints the plan and changes no Git state or windows; --offline uses the last
 collected data and does not fetch (-n). -r closes the tmux session first, which stops what runs in
 its windows, and builds it again (refused from inside that session). After a successful fetch, branches are updated: each takes new
@@ -100,7 +102,7 @@ def up_all(argv):
 if '--all' in sys.argv[1:]:
     raise SystemExit(up_all(sys.argv[1:]))
 try:
-    from sidequest import app_booking, cleanup, collector, config, github, gitutil, sync, terminal_mode, tmux, updates
+    from sidequest import app_booking, chat, cleanup, collector, config, github, gitutil, sync, terminal_mode, tmux, updates
 except ValueError as exc:
     print('sidequest up: ' + str(exc), file=sys.stderr)
     raise SystemExit(2)
@@ -153,6 +155,14 @@ def personal_sessions(dry_run):
                 problems += 1
                 lines.append('failed   ' + BOX.noun + ' ' + name + ': ' + str(exc))
     return lines, problems
+
+
+def chat_window(offline, repository):
+    """(window, line): the `chat` window that reads workspace.chat after an online sync, or why there is none."""
+    window = chat.window(config.get('workspace', 'chat'), offline, config.get('workspace', 'agent_command', 'claude'),
+                         repository)
+    skipped = 'chat     skipped with --offline (or a recent sync): no chat read' if config.get('workspace', 'chat') and offline else ''
+    return window, skipped
 
 
 def terminal_note():
@@ -283,8 +293,11 @@ def main():
             session, windows = session_windows(snapshot, repository, save=False)
             if args.rebuild:
                 print('would close ' + BOX.noun + ' ' + session + ' first; this stops what runs in its windows')
-            for window in windows:
+            reader, skipped = chat_window(args.offline, repository)
+            for window in windows + ([reader] if reader else []):
                 print('window   ' + window.name.ljust(12) + ' ' + window.path + shown(window))
+            if skipped:
+                print(skipped)
             for line in personal_sessions(True)[0]:
                 print(line)
         for command in hooks:
@@ -316,6 +329,12 @@ def main():
         print('windows  not opened: ' + note)
     else:
         session, windows = session_windows(snapshot, repository)
+        reader, skipped = chat_window(args.offline, repository)
+        if reader:
+            close_window(chat.WINDOW)  # a fresh window starts a new read; an unfinished one keeps its start time
+            windows = windows + [reader]
+        elif skipped:
+            print(skipped)
         try:
             if args.rebuild:
                 BOX.close_session(session)

@@ -87,14 +87,18 @@ own commands (app.switch_command, current_command, running_command) do the switc
 
 The queue's original sorting, business-hour clocks, ownership rules, stacked panes,
 keyboard navigation and saved divider remain. Company ticket-start actions and
-company-specific agent assumptions are excluded. Nine reusable `sidequest-*` skills
+company-specific agent assumptions are excluded. Ten reusable `sidequest-*` skills
 are bundled under agents/skills/<name>/SKILL.md. The dashboard's agent menu renders
 the selected canonical skill; the optional installer binds absolute helper paths
 for Codex/Claude, checks drift and preserves user edits. `agents/RULES.md` supplies
 shared workflow rules. workspace.chat (teams or slack) names the project's team chat in the
 skill's Project commands block; RULES.md tells agents to search it read-only through the
 session's own connector, or else its browser tool, when a requirement is unclear.
-Sidequest has no chat transport. Explicit tmux/Claude/browser actions remain optional.
+Sidequest has no chat transport. With workspace.chat set, each online `sidequest up` replaces
+its `chat` window with an agent running sidequest-chat; it reads the chat since the last read and
+stores results through `sidequest-data chat` (bin/sidequest-chat.py, sidequest/chat.py): the last
+read time in the state folder, moved only by `chat done`, digests in the data folder's chat/, and
+ticket notes in the ticket folder's chat.md. Explicit tmux/Claude/browser actions remain optional.
 Outside tmux, workspace and agent actions hand the current terminal to a child
 shell or the configured agent, then restore the dashboard on exit. tmux is not
 required. `workspace.agent_command` selects the agent CLI (default claude).

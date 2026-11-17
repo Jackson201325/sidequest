@@ -764,3 +764,10 @@ before it asks the user, only through a tool the session already has. Read-only:
 Findings are recorded with `questions answer --via <chat>`. tests/test_profiles.py failed first. Sidequest
 adds no chat transport. Without a connector the agent reads the chat's web app through its browser tool
 (for example Claude in Chrome) where the person is signed in; with neither it says so and continues.
+2026-11-17: Team chat read on sync. tests/test_chat.py failed first. With workspace.chat set, each online
+`sidequest up` closes the `chat` window and opens a new one with the agent and the new sidequest-chat skill;
+--offline, --dry-run and a recent --when-due sync skip it and say so. `sidequest-data chat` (since, save,
+ticket KEY, done --until) keeps the last read time in the state folder, digests in the data folder's chat/
+and ticket notes in the ticket folder's chat.md, never in a repository. `done` refuses a time after now or
+before the last read, so only a finished read moves the start; the first read covers 24 hours. The skill
+keeps chats between people and skips bots, apps and system notices; it never sends, reacts or marks read.

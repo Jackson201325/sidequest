@@ -29,7 +29,8 @@ LOCAL = {'branch-name': 'sidequest-workspace.py', 'worktree': 'sidequest-worktre
          'qa-shot': 'sidequest-qa-shot.py', 'review-app': 'sidequest-review-app.py',
          'pr-feedback': 'sidequest-feedback.py', 'skills': 'sidequest-skills.py',
          'questions': 'sidequest-questions.py', 'app': 'sidequest-app.py',
-         'run': 'sidequest-run.py', 'update-branch': 'sidequest-update-branch.py'}
+         'run': 'sidequest-run.py', 'update-branch': 'sidequest-update-branch.py',
+         'chat': 'sidequest-chat.py'}
 
 
 def main():
