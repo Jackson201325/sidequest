@@ -781,3 +781,18 @@ changed code, plus the tests for other places that use shared files the diff tou
 2026-11-17: Challenger fixes every defect. tests/test_crew.py failed first. Step 6 no longer limits fixes to
 the ticket's scope or asks before a product or plan change; it fixes each defect with a failing test first and
 lists the product and plan changes in challenge.md. It still never commits, pushes or changes Jira.
+2026-11-18: Crew pipelines waited for the person between steps. tests/test_crew.py failed first. The worker
+prompt names the whole list (start → implement → qa-local → ship-check → challenge → qa-review), says to go on
+to the next step and never ask what to do next, and adds step 7, rework: a qa-review or challenge defect goes
+back through implement (a failing test first) and ship-check ready "Rework: ...", so the Stop hook starts the
+challenger again. Rework keeps ship-check because its ready state is the challenger's trigger. The manager
+prompt and the manage skill now start each next step themselves (`crew KEY`, `crew KEY --again` after a
+`crew --status` check) and stop only for a question, a permission, a decision, a failure, shipping or a
+missing worktree. Shipping and pushing stay with the person.
+2026-11-18: qa-review ran again after a merge from main. tests/test_runs.py and tests/test_crew.py failed
+first. The code fingerprint includes HEAD, so any base update made every step due again. run.json now also
+keeps a "change" fingerprint per finished step: the patch-id of `git diff <merge-base>` with
+workspace.base_ref, plus untracked files (read-only Git). `run KEY ran qa-review` exits 0 when only that
+fingerprint is equal; other steps still use the full fingerprint, because ship-check and the challenger must
+see the merged code. The worker prompt also skips qa-review, noted "Skipped: <why>", when the change since the
+last qa-review is only tests, docs, comments or formatting, and runs it when unsure.

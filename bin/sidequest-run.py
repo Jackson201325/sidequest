@@ -16,6 +16,8 @@ States: queued, working, waiting (on you), ready (for you), failed.
 Run from the ticket's worktree, `set` also counts finished steps under "finished": a step finishes when it
 is set ready or the worker moves on to a later step. Each count keeps a fingerprint of the code (commit,
 uncommitted diff and untracked files), so `ran` can tell a worker to skip a step it already ran on that code.
+A second fingerprint holds only the ticket's own change (its diff from the merge-base with workspace.base_ref),
+so `ran qa-review` also exits 0 when only the base branch moved, for example after a merge from main.
 """
 import argparse
 from datetime import datetime, timezone
@@ -26,21 +28,18 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import runs
+from sidequest import config, runs
 from sidequest.qa import ticket_dir, tickets_dir
 from sidequest.ticket_keys import is_key
 
 
-def code_version(folder="."):
-    """Fingerprint of the checkout's code: HEAD, the uncommitted diff and untracked files. None outside Git."""
-    def git(*args):
-        return subprocess.run(["git", "-C", str(folder), *args], capture_output=True, check=True, timeout=30).stdout
-    try:
-        digest = hashlib.sha1(git("rev-parse", "HEAD"))
-        digest.update(git("diff", "HEAD", "--binary"))
-        names = git("ls-files", "-z", "--others", "--exclude-standard").split(b"\0")
-    except (OSError, subprocess.SubprocessError):
-        return None
+def _git(folder, *args, data=None):
+    return subprocess.run(["git", "-C", str(folder), *args], input=data, capture_output=True, check=True,
+                          timeout=30).stdout
+
+
+def _add_untracked(digest, folder):
+    names = _git(folder, "ls-files", "-z", "--others", "--exclude-standard").split(b"\0")
     for name in filter(None, names):
         digest.update(name + b"\0")
         try:
@@ -48,6 +47,27 @@ def code_version(folder="."):
         except (OSError, UnicodeDecodeError):
             continue
     return digest.hexdigest()[:12]
+
+
+def code_version(folder="."):
+    """Fingerprint of the checkout's code: HEAD, the uncommitted diff and untracked files. None outside Git."""
+    try:
+        digest = hashlib.sha1(_git(folder, "rev-parse", "HEAD"))
+        digest.update(_git(folder, "diff", "HEAD", "--binary"))
+        return _add_untracked(digest, folder)
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def change_version(folder=".", base=None):
+    """Fingerprint of the ticket's own change: the diff from the merge-base with the base branch (patch-id,
+    so line moves from a base update do not count) and untracked files. None without Git or the base."""
+    try:
+        start = _git(folder, "merge-base", base or config.base_ref(), "HEAD").strip().decode()
+        patch = _git(folder, "patch-id", "--stable", data=_git(folder, "diff", start, "--binary"))
+        return _add_untracked(hashlib.sha1(patch.split(b" ")[0]), folder)
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
 
 
 def main():
@@ -104,10 +124,10 @@ def main():
                     print("Finished: " + runs.finished_counts(record))
             return 0
         if options.command == "ran":
-            already, message = runs.ran(runs.read(path), options.step, code_version())
+            already, message = runs.ran(runs.read(path), options.step, code_version(), change_version())
             print(message)
             return 0 if already else 1
-        runs.update(path, key, options.step, options.state, options.note, at, code_version())
+        runs.update(path, key, options.step, options.state, options.note, at, code_version(), change_version())
         print("UPDATED " + key + " " + options.step + " " + options.state + " " + str(path))
         return 0
     except (OSError, ValueError) as exc:

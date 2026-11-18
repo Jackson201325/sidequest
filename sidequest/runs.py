@@ -58,8 +58,9 @@ def finished_step(record, step, state):
     return None
 
 
-def update(path, key, step, state, note, at, version=None):
-    """version fingerprints the worktree's code; with it, a finished step is counted under "finished"."""
+def update(path, key, step, state, note, at, version=None, change=None):
+    """version fingerprints the worktree's code; with it, a finished step is counted under "finished".
+    change fingerprints only the ticket's own diff from its base, so a base update leaves it equal."""
     if step not in STEPS:
         raise ValueError("Unknown step " + repr(step) + "; known: " + ", ".join(STEPS))
     if state not in STATES:
@@ -69,6 +70,8 @@ def update(path, key, step, state, note, at, version=None):
     if done:
         finished = record.setdefault("finished", {})
         finished[done] = {"count": finished.get(done, {}).get("count", 0) + 1, "version": version, "at": at}
+        if change:
+            finished[done]["change"] = change
     entry = {"at": at, "step": step, "state": state, "note": clean(note)}
     record.update(key=key.upper(), step=step, state=state, note=entry["note"], updated=at)
     record["history"] = (record.get("history") or [])[-(HISTORY - 1):] + [entry]
@@ -136,14 +139,18 @@ def finished_counts(record):
     return ", ".join(f"{step} ×{finished[step]['count']}" for step in STEPS if step in finished)
 
 
-def ran(record, step, version):
-    """(already finished on this code, message) for `sidequest-data run KEY ran STEP`."""
+def ran(record, step, version, change=None):
+    """(already finished on this code, message) for `sidequest-data run KEY ran STEP`. qa-review also
+    counts as finished when only the base branch moved: the ticket's own change is the same."""
     done = (record or {}).get("finished", {}).get(step)
     if not done:
         return False, f"{step} has not finished yet; run it"
     times = f"{done['count']} time{'s' if done['count'] != 1 else ''}"
     if version and done.get("version") == version:
         return True, f"{step} already finished {times}, last on this same code ({done['at']}); skip it"
+    if step == "qa-review" and change and done.get("change") == change:
+        return True, (f"{step} already finished {times} ({done['at']}); since then only the base branch "
+                      "changed, not this ticket's own change; skip it")
     return False, f"{step} finished {times}, but the code changed since {done['at']}; run it again"
 
 

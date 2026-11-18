@@ -197,9 +197,14 @@ write its findings to review.md; the worker only fixes them. A ready ship-check
 (crew.challenge_due) makes crew.first_step return challenge; the worker's second Stop hook,
 `sidequest crew KEY --after-stop`, dispatches it at once with the challenger launcher
 (crew.challenge_command, default Opus) and crew.challenge_prompt. A ready challenge returns qa-review,
-which needs the PR the person opens with sidequest-ship. runs.update counts a finished step under
+which needs the PR the person opens with sidequest-ship. The worker prompt's step 7 (rework) sends a
+qa-review or challenge defect back through implement and a ship-check ready note "Rework: ...", so the
+same Stop hook starts the challenger again. The manage skill starts each next step itself (`crew KEY`,
+`crew KEY --again`) and stops only at human gates. runs.update counts a finished step under
 "finished" with the code fingerprint bin/sidequest-run.py computes (HEAD, `git diff HEAD`, untracked
-files; read-only Git); hooks never count. runs.after_ship moves the AI-mode row to qa-review when the
+files; read-only Git); hooks never count. A second fingerprint, "change", is the patch-id of the diff from
+the merge-base with workspace.base_ref plus untracked files; runs.ran accepts it for qa-review only, so a
+base update alone does not make qa-review due again. runs.after_ship moves the AI-mode row to qa-review when the
 ticket has an open PR, except a failed step, which stays where it failed.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and

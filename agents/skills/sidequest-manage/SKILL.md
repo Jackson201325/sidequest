@@ -24,17 +24,29 @@ which source failed and why.
 Give one short overview, the user's turn first:
 1. Waiting on you: the ticket, the step, the open question or request, and how long it waited.
 2. Failed: what failed and what you suggest.
-3. Ready for you: at ship-check, suggest the challenge step with `crew KEY` (an Opus
-   challenger that assumes the work is wrong). At challenge, its result from challenge.md and
-   what is ready to ship (the user runs sidequest-ship); after shipping, suggest qa-review
-   with `crew KEY`. At qa-review, the review app result. `run KEY show` lists how many times
-   each step finished; do not restart a step that already finished on the same code.
+3. Ready for you: at challenge, its result from challenge.md and what is ready to ship (the
+   user runs sidequest-ship). At qa-review, the review app result. Say which next steps you
+   started yourself (section 3). `run KEY show` lists how many times each step finished; do
+   not restart a step that already finished on the same code.
 4. Working and queued: the step and the age of the last update. A worker that has not
    updated for a long time may have stopped; say so.
 5. Tickets in progress with no worker: suggest which ones to start.
 Keep each ticket to one or two lines.
 
-## 3. Act only when the user asks
+## 3. Keep every pipeline moving
+Each worker ticket runs the whole list: start → implement → qa-local → ship-check → challenge →
+qa-review. A defect from qa-review or the challenger goes back through implement, ship-check and
+challenge, then qa-review again. Start the next step yourself; do not wait for the user to ask:
+- A worker that ended its turn without a question ("The worker ended its turn and waits for you"),
+  or a worker or challenger whose pane is gone: `crew KEY --again`. It continues from its step.
+- A ready ship-check with no challenger working: `crew KEY`.
+- A ready challenge on a ticket with an open PR: `crew KEY --again` for qa-review.
+Never ask the user what to do next. Stop and tell the user only when a ticket needs them: an open
+question, a permission or credential, a decision outside the plan, a failure no worker can fix,
+shipping (the user runs sidequest-ship), or a ticket without its own worktree. Before `--again`,
+check `crew --status`, so you never start a second worker on a ticket that is working.
+
+Other actions:
 - Start workers: `{{SIDEQUEST_HOME}}/bin/sidequest crew KEY...`. Preview first with `--dry-run`
   when the user named many tickets. A ticket without its own worktree needs
   `{{SIDEQUEST_HOME}}/bin/sidequest start KEY` first; ask before you run it, because it can move
@@ -47,5 +59,5 @@ Keep each ticket to one or two lines.
   PR, post comments or change Jira for a worker.
 
 ## 4. Stay available
-After the report, wait. When the user asks again, read the state again; do not reuse an
+After the report and the steps you started, wait. When the user asks again, read the state again; do not reuse an
 old report.

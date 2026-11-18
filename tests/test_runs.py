@@ -136,6 +136,30 @@ class FinishedStepTests(unittest.TestCase):
         shown = self.run_cmd("DEMO-9", "show").stdout
         self.assertIn("Finished: ship-check ×2", shown)
 
+    def test_qa_review_is_not_due_again_when_only_the_base_branch_moved(self):
+        git = lambda *args: subprocess.run(["git", "-C", str(self.repo), "-c", "user.name=t",
+                                            "-c", "user.email=t@example.test", *args], check=True, capture_output=True)
+        git("branch", "-M", "main")
+        git("update-ref", "refs/remotes/origin/main", "main")
+        git("checkout", "-qb", "feature")
+        (self.repo / "app.rb").write_text("two\n")
+        git("commit", "-qam", "ticket change")
+        self.run_cmd("DEMO-9", "set", "qa-review", "working")
+        self.run_cmd("DEMO-9", "set", "qa-review", "ready")
+        git("checkout", "-q", "main")
+        (self.repo / "other.rb").write_text("base\n")
+        git("add", "other.rb")
+        git("commit", "-qm", "base moved")
+        git("update-ref", "refs/remotes/origin/main", "main")
+        git("checkout", "-q", "feature")
+        git("merge", "-q", "--no-edit", "origin/main")
+        same = self.run_cmd("DEMO-9", "ran", "qa-review")
+        self.assertEqual(same.returncode, 0, same.stdout)
+        self.assertIn("only the base branch", same.stdout)
+        self.assertNotEqual(self.run_cmd("DEMO-9", "ran", "ship-check").returncode, 0)
+        (self.repo / "app.rb").write_text("three\n")
+        self.assertNotEqual(self.run_cmd("DEMO-9", "ran", "qa-review").returncode, 0)
+
     def test_outside_a_git_checkout_nothing_is_counted(self):
         self.run_cmd("DEMO-9", "set", "implement", "working", cwd=self.tmp.name)
         self.run_cmd("DEMO-9", "set", "qa-local", "working", cwd=self.tmp.name)

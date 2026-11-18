@@ -100,6 +100,8 @@ def worker_prompt(key, record, data, has_plan=False):
         "Run these steps in order. Each step is a Sidequest workflow. Before each step, run "
         f"`{data} run {key} ran <step>`: exit 0 means the step already finished on this same code, so skip it "
         "and say so; otherwise run it.",
+        "The list is start → implement → qa-local → ship-check → challenge → qa-review. When a step finishes, "
+        "always go on to the next one. Never stop to ask what to do next or whether to continue.",
         "A workflow's Finish reply is not a stop: write its summary, then go on to the next step in the same "
         "turn. Ignore a workflow's offer to ask whether to continue. Stop only in the cases listed below.",
         f"1. start: run `{report} start working`, then `{data} skill start` and follow it. "
@@ -132,7 +134,16 @@ def worker_prompt(key, record, data, has_plan=False):
         f"`{data} review-app {key} --json`. With no open PR or no review app yet, run `{report} qa-review "
         "waiting --note \"Ship first: open the PR with sidequest-ship\"` and stop. Otherwise run "
         f"`{data} skill qa-review-app` and follow it. When the review login is not set, report waiting with "
-        "the variables to set; never ask for a password in chat. Never update the PR screenshots yourself.",
+        "the variables to set; never ask for a password in chat. Never update the PR screenshots yourself. "
+        f"A qa-review that already finished is not always due again: `{data} run {key} ran qa-review` exits 0 "
+        "when only the base branch moved since. Also skip it when the code changed since the last qa-review "
+        "(read the diff since then) in only tests, docs or comments, or formatting with no behaviour change. "
+        f"To skip, run `{report} qa-review ready --note \"Skipped: <why>\"`. Any change to app code, templates, "
+        "styles, config, migrations or data needs it again. When unsure, run it.",
+        f"7. rework: when qa-review or the challenger's open items show a defect, go back to implement: run "
+        f"`{report} implement working` and fix it with a test that failed before the fix. Then run ship-check "
+        f"(step 4) again and end with `{report} ship-check ready --note \"Rework: <the defect>\"` instead of the "
+        "usual note; the challenger reviews the fix again, and qa-review runs again after the person ships it.",
         "",
         "Stop and wait for the person when you need them:",
         f"- A question blocks a criterion: log it with `{data} questions {key} add \"<question>\" --source crew "
@@ -146,8 +157,8 @@ def worker_prompt(key, record, data, has_plan=False):
         "then continue from the same step.",
         "",
         f"When ship-check is clean, run `{report} ship-check ready --note \"<one line: what is ready>\"`, "
-        "give a short summary (criteria, tests, checks, QA evidence, files) and stop. Do not start qa-review "
-        "in the same run.",
+        "give a short summary (criteria, tests, checks, QA evidence, files) and stop: your Stop hook starts "
+        "the challenger. Do not start qa-review in the same run.",
         f"When qa-review is done, run `{report} qa-review ready --note \"<one line: review app result>\"`, "
         "present the evidence and stop.",
         "Never commit, push, open a PR, post comments or change Jira. One exception: finishing the rebase or "
@@ -257,4 +268,5 @@ def save_manager_session(folder, session):
 def manager_prompt(data, sidequest):
     return (f"You are the Sidequest crew manager. Run `{data} skill manage` and follow the instructions it "
             f"prints. Start workers with `{sidequest} crew KEY...`; see every worker with "
-            f"`{sidequest} crew --status`. Then wait for my questions.")
+            f"`{sidequest} crew --status`. Make each ticket's crew finish its whole pipeline; wait for me only "
+            f"when a ticket needs me.")
