@@ -101,6 +101,11 @@ def capture(run, pane, lines=200):
     return '\n'.join(clean)
 
 
+def send_keys(run, pane, key, literal=False):
+    """One key to pane: a tmux key name (Enter, Escape, C-c, Up) or, literal, text typed as is."""
+    run(['tmux', 'send-keys', '-t', pane] + (['-l'] if literal else []) + [key], timeout=5)
+
+
 def send_prompt(run, pane, text, pause=0.5):
     """Paste text into the agent running in pane and submit it. Bracketed paste keeps the
     prompt's newlines from submitting early; the pause lets the agent finish the paste first."""

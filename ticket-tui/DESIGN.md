@@ -213,3 +213,5 @@ Step 7 is done: a working worker on a ticket Jira calls done shows "Jira is done
 P pages it full screen (read-only). See ../specs/interactive-ai.md (phase 1 of 5).
 2026-11-18: t tells the selected ticket's worker a typed line (pasted into its pane); A answers an open question
 (recorded first, then sent). A closed pane starts the worker with the words. Phase 2 of 5.
+2026-11-18: In the AI view, i types into the worker (Ctrl-] leaves; Esc reaches the agent) and y/n answer a
+permission dialog the LIVE box shows. Phase 3 of 5.

@@ -19,7 +19,7 @@ from workflow import next_owner, ownership, stage_context, workflow_path, workfl
 from worklog import daily_summary
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import court, questions, runs
+from sidequest import court, crew, questions, runs
 from sidequest.reconcile import crew_label, handed_off, stop_reason, view
 
 LIVE_ROWS = 12
@@ -318,6 +318,9 @@ class DetailViews:
         text, note, _ = live
         if text is None:
             return rows + [Row(note, "dim")]
+        keys = crew.permission_keys(text)
+        if keys:
+            rows.append(Row(f"Permission asked · y allows · n denies (sends {keys[0]} / {keys[1]}) · i types", "current"))
         return rows + [Row("│ " + line) for line in (text.splitlines()[-limit:] or [""])]
 
     def agent_rows(self, ticket, plans):

@@ -1,6 +1,6 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
-Status: agreed (2026-11-18). Phases 1-2 are implemented; phases 3-5 are not. Builds on specs/state-sync.md
+Status: agreed (2026-11-18). Phases 1-3 are implemented; phases 4-5 are not. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -117,6 +117,11 @@ and sending to it from the dashboard.
    it closed. `A` records with `sidequest-data questions KEY answer ... --via dashboard` first, then sends
    "Qn is answered and already recorded: ..." or starts the worker with it. Both work in every lane.
 3. `i` input mode with `Ctrl-]` to leave, and the `y`/`n` dialog shortcuts.
+   Done 2026-11-18. The first `i` opens the AI tab; `i` while the AI tab or AI mode shows enters input
+   mode (`tmux send-keys`, one key at a time; `pane_key` maps curses keys to tmux names). The live pane
+   fills the screen and is read again after each key. A closed pane ends input mode. `crew.permission_keys`
+   finds a dialog ("Do you want" with numbered Yes/No options) in the pane's last 12 lines; the LIVE box
+   then says `y allows · n denies`, and y/n send the dialog's own option keys.
 4. AI mode console: groups, compact rows with `v`, the bottom LIVE panel, `m` and `A`.
 5. Later, if wanted: `D` diff peek (the worktree's `git diff --stat` and files, read-only).
 

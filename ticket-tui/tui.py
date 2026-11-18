@@ -91,6 +91,24 @@ def run_archive(key):
     return (lines[-1] if lines else 'sidequest-data run exited with status ' + str(done.returncode))[:200]
 
 
+PANE_KEYS = {"\n": "Enter", "\r": "Enter", "\x1b": "Escape", "\x7f": "BSpace", "\x08": "BSpace", "\t": "Tab",
+             curses.KEY_ENTER: "Enter", curses.KEY_BACKSPACE: "BSpace", curses.KEY_UP: "Up", curses.KEY_DOWN: "Down",
+             curses.KEY_LEFT: "Left", curses.KEY_RIGHT: "Right", curses.KEY_HOME: "Home", curses.KEY_END: "End",
+             curses.KEY_DC: "DC", curses.KEY_PPAGE: "PPage", curses.KEY_NPAGE: "NPage", curses.KEY_BTAB: "BTab"}
+LEAVE_INPUT = "\x1d"  # Ctrl-]: Esc must reach the agent, which uses it to interrupt
+
+
+def pane_key(key):
+    """(tmux key, literal) for a key read by curses in input mode, or None for a key not sent."""
+    if key in PANE_KEYS:
+        return PANE_KEYS[key], False
+    if isinstance(key, str) and len(key) == 1:
+        if 1 <= ord(key) <= 26:
+            return "C-" + chr(ord(key) + 96), False
+        return (key, True) if ord(key) >= 32 else None
+    return None
+
+
 def run_answer(key, qid, text):
     """Record an answer through `sidequest-data questions`, the only writer of questions.md; '' when done."""
     try:
@@ -1343,7 +1361,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  i AI (pipeline, LIVE pane, SYNC; t tell, A answer, P peek)   s Work log   f Flow   u Standup (y copies it)",
+                 "  i AI: LIVE pane (i again types in, Ctrl-] out; y/n dialog; t tell; A answer; P peek)   s Work log  f Flow  u Standup",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1432,6 +1450,70 @@ class App:
     def pane_closed(self, key, note):
         """Remember a closed pane, so the LIVE box says so and the next t offers to start the worker."""
         self.events.put(("live", (key, None, note, time.time())))
+
+    def ai_shown(self):
+        """True while the selected ticket's AI view (the i AI tab or AI mode) is on screen."""
+        return self.view == "AI" or self.detail_tab == "AI"
+
+    def input_mode(self, ticket):
+        """i in the AI view: every key goes to the worker's pane until Ctrl-]; the LIVE view fills the screen."""
+        record = self.crew_record(ticket)
+        if not record:
+            return
+        role, flow = self.worker_role(ticket.key, record), self.workflow_factory()
+        self.live_at = 0.0
+        try:
+            self.screen.timeout(200)
+            while True:
+                self.drain()
+                self.poll_live()
+                self.draw_input(ticket.key, role)
+                try:
+                    key = self.screen.get_wch()
+                except curses.error:
+                    continue
+                if key == LEAVE_INPUT:
+                    self.message = f"Left input mode for {ticket.key}"
+                    return
+                mapped = pane_key(key)
+                if mapped is None:
+                    continue
+                sent, note = flow.send_key(role, *mapped)
+                if not sent:
+                    self.pane_closed(ticket.key, note)
+                    self.message = note
+                    return
+                self.live_at = 0.0
+        finally:
+            self.screen.timeout(self.wait_ms())
+            self.dirty = True
+
+    def draw_input(self, key, role):
+        height, width = self.screen.getmaxyx()
+        live = self.views.live.get(key)
+        lines = (live[0].splitlines() if live and live[0] is not None else [live[1] if live else "Reading the pane…"])
+        self.screen.erase()
+        for y, line in enumerate(lines[-max(1, height - 1):]):
+            self.put(y, 0, line, 0, width)
+        self.put(height - 1, 0, f" INPUT → {key} ({role}) · keys go to the worker · Ctrl-] leaves ".ljust(width),
+                 curses.A_REVERSE | curses.A_BOLD, width)
+        self.screen.refresh()
+
+    def dialog_key(self, ticket, allow):
+        """y / n: answer the permission dialog the LIVE view shows with its own allow or deny key."""
+        live = self.views.live.get(ticket.key)
+        keys = crew.permission_keys(live[0]) if live and live[0] else None
+        if not keys:
+            self.message = f"No permission dialog in {ticket.key}'s pane"
+            return
+        record = self.crew_record(ticket)
+        if not record:
+            return
+        sent, note = self.workflow_factory().send_key(self.worker_role(ticket.key, record), keys[0 if allow else 1], True)
+        if not sent:
+            self.pane_closed(ticket.key, note)
+        self.message = (f"{'Allowed' if allow else 'Denied'} in {ticket.key}'s pane" if sent else note)
+        self.live_at = 0.0
 
     def tell(self, ticket):
         """t: type a line and paste it into the worker's pane; with the pane closed, offer to start the
@@ -1658,6 +1740,10 @@ class App:
                     self.jump(ticket)
             elif key == "P":
                 self.peek()
+            elif key == "i" and self.ai_shown() and self.selected():
+                self.input_mode(self.selected())
+            elif key in ("y", "n") and self.ai_shown() and self.selected():
+                self.dialog_key(self.selected(), key == "y")
             elif key in ("t", "A") and self.selected():
                 (self.tell if key == "t" else self.answer)(self.selected())
             elif key == "y" and self.detail_tab == "Standup":

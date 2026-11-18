@@ -44,6 +44,21 @@ def worker_command(command, key, data, sidequest=None):
     return command
 
 
+def permission_keys(text, tail=12):
+    """(allow, deny): the option keys of a Claude Code permission dialog in a pane's last lines, or None.
+    A dialog that scrolled out of those lines was answered already."""
+    lines = (text or "").splitlines()[-tail:]
+    allow = deny = None
+    for line in lines:
+        option = re.search(r"\b(\d)\.\s+(Yes|No)\b", line)
+        if option and option[2] == "Yes" and allow is None:
+            allow = option[1]
+        elif option and option[2] == "No":
+            deny = option[1]
+    asked = any("Do you want" in line for line in lines)
+    return (allow, deny) if asked and allow and deny else None
+
+
 def challenge_due(record):
     """A ready ship-check goes to the challenger without the person."""
     return bool(record) and record.get("step") == "ship-check" and record.get("state") == "ready"
