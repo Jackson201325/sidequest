@@ -206,6 +206,8 @@ files; read-only Git); hooks never count. A second fingerprint, "change", is the
 the merge-base with workspace.base_ref plus untracked files; runs.ran accepts it for qa-review only, so a
 base update alone does not make qa-review due again. runs.after_ship moves the AI-mode row to qa-review when the
 ticket has an open PR, except a failed step, which stays where it failed.
+sidequest/court.py owns the court rule (infer) and the Jira stage map (ALIASES, REWORK, STAGES, stage);
+ticket-tui/core.py and workflow.py import them, so the crew can share one rule (specs/state-sync.md).
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a

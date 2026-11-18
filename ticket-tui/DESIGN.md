@@ -184,3 +184,9 @@ shows only the reason. The AGENT cell always ends with two spaces (layout.agent_
 is cut with … and the age stays, so `with <owner> 43h` never runs into the title.
 2026-11-13: The age has its own AGE column after AGENT, right-aligned so 2d and 43h end together
 (layout.AGE). AGENT is 18 wide (STEP · AGENT 28 below 100 columns); a longer label is cut with ….
+2026-11-18 (proposed): one shared reconcile(facts, record) in the package will give the shown step, label,
+whose turn, a conflict line and the next action for AI mode, the lanes, the card and `sidequest crew --status`.
+It adds the missing backward rule: rework in Jira or the PR moves a past-implement worker back to implement
+with ⚠. Unresolved threads alone follow the Jira status. A conflict line shows only for rework
+against the worker or a merge conflict with main (GitHub mergeable first, else merge-tree against the last
+fetched origin/main). See ../specs/state-sync.md. Step 1 is done: infer and the stage map live in sidequest/court.py.
