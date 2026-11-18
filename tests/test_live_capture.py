@@ -42,7 +42,7 @@ class CaptureTests(unittest.TestCase):
         shell_flow = WorkspaceWorkflow(None, ShellTerminal("/bin/sh"))
         self.assertEqual(shell_flow.capture("crew-worker:APP-1"), (None, "Live view needs tmux"))
         live = WorkspaceWorkflow(None, TmuxTerminal(FakeTmux(), "proj", "/bin/sh"))
-        self.assertEqual(live.capture("crew-worker:APP-1"), ("line one\nline two", ""))
+        self.assertEqual(live.capture("crew-worker:APP-1"), ("line one\nline two", "proj · pane %7"))
 
 
 if __name__ == "__main__":

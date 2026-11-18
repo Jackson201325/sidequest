@@ -44,21 +44,6 @@ def worker_command(command, key, data, sidequest=None):
     return command
 
 
-def permission_keys(text, tail=12):
-    """(allow, deny): the option keys of a Claude Code permission dialog in a pane's last lines, or None.
-    A dialog that scrolled out of those lines was answered already."""
-    lines = (text or "").splitlines()[-tail:]
-    allow = deny = None
-    for line in lines:
-        option = re.search(r"\b(\d)\.\s+(Yes|No)\b", line)
-        if option and option[2] == "Yes" and allow is None:
-            allow = option[1]
-        elif option and option[2] == "No":
-            deny = option[1]
-    asked = any("Do you want" in line for line in lines)
-    return (allow, deny) if asked and allow and deny else None
-
-
 def challenge_due(record):
     """A ready ship-check goes to the challenger without the person."""
     return bool(record) and record.get("step") == "ship-check" and record.get("state") == "ready"
@@ -108,10 +93,10 @@ def challenge_prompt(key, record, data):
     ])
 
 
-def worker_prompt(key, record, data, has_plan=False, rework=None, message=None):
+def worker_prompt(key, record, data, has_plan=False, rework=None):
     step = first_step(record, has_plan, rework)
     if step == "challenge":
-        return challenge_prompt(key, record, data) + (f"\n\nThe person says: {message}" if message else "")
+        return challenge_prompt(key, record, data)
     report = f"{data} run {key} set"
     lines = [
         f"You are the Sidequest crew worker for {key}. Work only in this worktree.",
@@ -202,8 +187,6 @@ def worker_prompt(key, record, data, has_plan=False, rework=None, message=None):
                   f"Continue from {step}."]
     else:
         lines += ["", f"Begin at {step}."]
-    if message:
-        lines += ["", f"The person says: {message}"]
     return "\n".join(lines)
 
 
@@ -211,15 +194,14 @@ AGAIN_HINT = "use --again to start it anyway"
 
 
 def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_run=False, waiting=None,
-             challenger=None, alive=None, rework=None, message=None):
+             challenger=None, alive=None, rework=None):
     """Start a worker for each ticket that has its own worktree. Returns (lines, any skipped).
     waiting(key) gives a reason the ticket is with someone else (review, QA, another assignee), or None.
     challenger(key, path, prompt) starts the challenge step; without it, launch does. A launcher returns
     True when it sent the prompt to an agent that was already open. alive(key, agent) says whether the
     agent's pane is open (None: unknown); a working or queued record whose pane is gone starts again.
     rework(key, record) gives the line when Jira or the PR sent the work back (reconcile.sent_back): the
-    worker then starts at implement, and the waiting skip does not apply. message: the person's words,
-    added to each prompt (the dashboard's t and A when the pane is closed)."""
+    worker then starts at implement, and the waiting skip does not apply."""
     lines, skipped = [], False
     for key in keys:
         found = find_worktree(key) or {"state": "none"}
@@ -251,7 +233,7 @@ def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_ru
             skipped = True
             continue
         has_plan = (tickets / key / "plan.md").is_file()
-        prompt = worker_prompt(key, record, data, has_plan, cause, message)
+        prompt = worker_prompt(key, record, data, has_plan, cause)
         step = first_step(record, has_plan, cause)
         why = f" (rework: {cause})" if cause else ""
         if dry_run:
@@ -283,17 +265,15 @@ def last_manager_session(folder):
     return session if isinstance(session, str) and session else None
 
 
-def manager_argv(command, prompt, folder, resume=False, new_id=uuid.uuid4, message=None):
+def manager_argv(command, prompt, folder, resume=False, new_id=uuid.uuid4):
     """The manager's argv and the new session id to save (None when nothing new). Claude Code
-    continues the saved chat when resume is set; any other agent, or no saved chat, starts new.
-    message: the person's words (the dashboard's m), sent instead of the resume prompt or after the prompt."""
-    prompt = prompt + (f"\n\nThe person says: {message}" if message else "")
+    continues the saved chat when resume is set; any other agent, or no saved chat, starts new."""
     argv = shlex.split(command)
     if not claude_code(argv):
         return argv + [prompt], None
     last = last_manager_session(folder)
     if resume and last:
-        return argv + ["--resume", last, message or RESUME_PROMPT], None
+        return argv + ["--resume", last, RESUME_PROMPT], None
     session = str(new_id())
     return argv + ["--session-id", session, prompt], session
 

@@ -72,19 +72,17 @@ class TmuxTerminal:
     def start_window(self, key, path):
         return LaunchResult(message=tmux.start_window(self.run, key, path, True, self.session))
 
-    def send_text(self, role, text):
-        """Paste text into the pane tagged role and submit it; False when no such pane is open."""
-        pane = tmux.role_pane(self.run, self.session, role)
-        if pane:
-            tmux.send_prompt(self.run, pane, text)
-        return bool(pane)
+    def place(self, role):
+        return tmux.role_place(self.run, self.session, role)
 
-    def send_key(self, role, key, literal=False):
-        """One key to the pane tagged role; False when no such pane is open."""
+    def focus(self, role):
+        """Go to the pane tagged role; None when no such pane is open."""
         pane = tmux.role_pane(self.run, self.session, role)
-        if pane:
-            tmux.send_keys(self.run, pane, key, literal)
-        return bool(pane)
+        if not pane:
+            return None
+        place = self.place(role) or pane
+        tmux.focus_pane(self.run, pane)
+        return LaunchResult(message=tmux.switch_client(self.run, True, self.session) or 'Switched to ' + place)
 
     def capture(self, role, lines=200):
         """The tail of the pane tagged role, or None when no such pane is open. Read-only."""

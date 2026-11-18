@@ -29,6 +29,10 @@ class Flow:
         self.opened.append(key)
         return LaunchResult(message="Switched to " + key)
 
+    def focus(self, role):
+        self.opened.append(role)
+        return LaunchResult(message="Switched to " + role)
+
 
 class ConsoleTests(unittest.TestCase):
     def setUp(self):
@@ -122,21 +126,7 @@ class ConsoleTests(unittest.TestCase):
         deadline = time.monotonic() + 3
         while self.app.jobs and time.monotonic() < deadline:
             self.app.drain()
-        self.assertEqual(self.flow.opened, [self.app.selected().key])
-
-    def test_m_asks_the_manager_pane_or_opens_the_manager_with_the_words(self):
-        self.app.demo = False
-        with patch.object(tui.App, "prompt", return_value="Which ticket is riskiest?"):
-            self.app.press("m")
-            self.wait()
-        self.assertEqual(self.flow.sends, [("crew", "Which ticket is riskiest?")])
-        self.flow.sent = (False, "No open worker pane · Space c starts one")
-        crews = []
-        with patch.object(tui.App, "prompt", return_value="Status?"), \
-                patch.object(tui, "run_crew", lambda args: crews.append(list(args)) or "Opened crew"):
-            self.app.press("m")
-            self.wait()
-        self.assertEqual(crews, [["--new", "--message", "Status?"]])
+        self.assertEqual(self.flow.opened, ["crew-worker:" + self.app.selected().key], "the worker pane, not the window")
 
     def wait(self):
         deadline = time.monotonic() + 3

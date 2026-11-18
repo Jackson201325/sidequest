@@ -34,27 +34,20 @@ class WorkspaceWorkflow:
     def agent(self, key, path, prompt, focus=True):
         return self.terminal.launch(key, path, agent_argv(prompt, self.agent_command), focus=focus)
 
-    def send(self, role, text):
-        """(sent, note): the person's text pasted into a crew pane and submitted, or why it was not."""
-        sender = getattr(self.terminal, 'send_text', None)
-        if sender is None:
-            return False, 'Sending to a worker needs tmux'
-        return (True, '') if sender(role, text) else (False, 'No open worker pane · Space c starts one')
-
-    def send_key(self, role, key, literal=False):
-        """(sent, note): one key the person pressed, sent to a crew pane, or why it was not."""
-        sender = getattr(self.terminal, 'send_key', None)
-        if sender is None:
-            return False, 'Sending to a worker needs tmux'
-        return (True, '') if sender(role, key, literal) else (False, 'No open worker pane · Space c starts one')
-
     def capture(self, role, lines=200):
         """(text, note): the tail of a crew pane, or None and why there is none. Read-only."""
         reader = getattr(self.terminal, 'capture', None)
         if reader is None:
             return None, 'Live view needs tmux'
         text = reader(role, lines)
-        return (text, '') if text is not None else (None, 'No open worker pane · Space c starts one')
+        if text is None:
+            return None, 'No open worker pane · Space c starts one'
+        return text, getattr(self.terminal, 'place', lambda _: '')(role) or ''
+
+    def focus(self, role):
+        """Go to a crew pane (LaunchResult), or None when the terminal has no such pane."""
+        mover = getattr(self.terminal, 'focus', None)
+        return mover(role) if mover else None
 
 
 def build_workflow(settings, environ, run=run_command):

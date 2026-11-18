@@ -1,6 +1,8 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
-Status: agreed (2026-11-18). Phases 1-5 are implemented. Builds on specs/state-sync.md
+Status: agreed (2026-11-18). Phases 1-5 were implemented; on 2026-11-18 the person removed every way to
+send to a worker (input mode, t, A, y/n, m, `sidequest crew --message`). What stays: the LIVE view with
+its pane name, P peek, D diff, the AI-mode console and the activity feed; w and Enter go to the pane. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -39,7 +41,7 @@ and sending to it from the dashboard.
  Jira    In Dev (Build, your turn)
  Worker  qa-local · waiting on you · 12m
  Shown   qa-local · waiting on you
- t tell  A answer  i type into the worker  P peek  w open pane  Space c restart  Space x archive
+ t tell  A answer  y/n dialog  P peek  w open pane  Space c restart  Space x archive
 ```
 
 - **LIVE**: the last lines of the worker's pane (`tmux capture-pane -p`, read-only), refreshed about
@@ -51,10 +53,8 @@ and sending to it from the dashboard.
 - **`A` answer** (Shift-a; `a` is Activity): answers the selected open question (a chooser when there are several): it records it
   with `sidequest-data questions KEY answer Qn "<text>" --by <identity> --via dashboard`, then sends
   "Q2 is answered: <text>. Continue." to the pane (or restarts the worker when the pane is gone).
-- **`i` input mode**: every key goes to the worker's pane (`tmux send-keys`), so the person can approve
-  a permission dialog, press Esc to interrupt Claude, or type freely. The LIVE view grows to fill the
-  panel. `Ctrl-]` leaves input mode (not Esc, because Claude Code uses Esc). The border says
-  `INPUT → APP-12 · Ctrl-] leaves`.
+- **`i` input mode**: removed 2026-11-18 after a real try: typing key by key through tmux lagged. Use
+  `w` to work in the worker's pane, `t` for a line, `y`/`n` for a permission dialog.
 - **`P` peek** (Shift-p; `p` is the Plan tab): the LIVE view full screen, scrollable (j/k, Ctrl-d/u),
   read-only; any other key returns.
 - The existing `w`, Space c and Space x keep their meaning.
@@ -74,7 +74,7 @@ and sending to it from the dashboard.
 ┃ Q2: Which copy should the empty state use?                                                 ┃
 ┃ >                                                                                          ┃
 ┃ › reply to APP-12: _                                                                       ┃
-┗ t tell  A answer  i input  P peek  Enter jump  Space c start  m ask the manager  L activity  v pipeline ┛
+┗ t tell  A answer  y/n dialog  P peek  Enter jump  Space c start  m ask the manager  L activity  v pipeline ┛
 ```
 
 - **Groups** in attention order, from `View`: NEEDS YOU (`needs_person`, ⚠ first), WORKING (working,
@@ -116,7 +116,7 @@ and sending to it from the dashboard.
    "Start the worker with this message" when the LIVE box knows the pane is closed; a failed send marks
    it closed. `A` records with `sidequest-data questions KEY answer ... --via dashboard` first, then sends
    "Qn is answered and already recorded: ..." or starts the worker with it. Both work in every lane.
-3. `i` input mode with `Ctrl-]` to leave, and the `y`/`n` dialog shortcuts.
+3. `i` input mode with `Ctrl-]` to leave, and the `y`/`n` dialog shortcuts. (Input mode removed 2026-11-18.)
    Done 2026-11-18. The first `i` opens the AI tab; `i` while the AI tab or AI mode shows enters input
    mode (`tmux send-keys`, one key at a time; `pane_key` maps curses keys to tmux names). The live pane
    fills the screen and is read again after each key. A closed pane ends input mode. `crew.permission_keys`
@@ -136,8 +136,23 @@ and sending to it from the dashboard.
 
 ## Decisions (2026-11-18)
 
-1. Approvals: both. `i` input mode forwards every key (works for any dialog), and `y`/`n` shortcuts
+1. Approvals: `y`/`n` only, since input mode was removed. (Was: `i` input mode forwards every key, and `y`/`n` shortcuts
    appear only while the LIVE view shows a permission dialog. `y` and `n` send the dialog's own keys
    (Claude Code: `1` allow, `3` deny); a dialog the pattern does not recognise shows no shortcut.
-2. `Ctrl-]` leaves input mode; Esc goes to the worker.
+2. `Ctrl-]` leaves input mode; Esc goes to the worker. (Moot: input mode was removed.)
 3. AI mode rows are compact by default; `v` switches to the six pipeline cells.
+
+## Pane names and jumps (2026-11-18)
+
+After a real try, LIVE and `w` showed different panes: `w` selected the ticket's window, which could land on
+the person's shell or a window zoomed on nvim, while LIVE read the worker's own Claude pane beside it. Now the
+LIVE heading, `P` and the capture name the pane (`tierrewards:6 TRD-725 · pane %24`, `tmux.role_place`), and
+in the AI tab or AI mode `w` and `Enter` go to that pane (`WorkspaceWorkflow.focus`: select-window, then
+select-pane, which un-zooms a window zoomed on another pane). Without a worker pane they open the window as
+before; in the ticket lanes `w` is unchanged.
+
+## Sending removed (2026-11-18)
+
+After trying it, the person removed every way the dashboard sends to a crew pane: input mode (laggy), `t`
+tell, `A` answer, `y`/`n` dialog keys, `m` ask the manager and `sidequest crew --message`. They use `w` to work
+in the worker's own pane. The dashboard now only reads panes (`capture-pane`) and selects them (`w`, `Enter`).

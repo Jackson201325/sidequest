@@ -12,7 +12,6 @@
                                     stops when it needs you or is ready; after a ready ship-check it
                                     starts the challenger (crew.challenge_command, default Opus),
                                     which assumes the work is wrong and checks it before you ship
-  sidequest crew APP-1 --message T  start it with the person's words added to the prompt
   sidequest crew --status           every worker's step and state, the ones waiting on you first, with
                                     what the dashboard shows ([shown: ...]) and any ⚠ conflict line;
                                     tickets hidden in the dashboard (Space h) are left out and counted
@@ -210,7 +209,7 @@ def ask_resume(chosen, ask=input, interactive=None):
     return answer in ('', 'y', 'yes')
 
 
-def open_manager(flow, in_shell, environ=os.environ, resume=False, message=None):
+def open_manager(flow, in_shell, environ=os.environ, resume=False):
     """The manager opens in a pane below the caller's pane (40% of its height) inside tmux or Herdr;
     a tmux pane that is already open is selected instead. With resume, Claude Code continues the
     last manager chat; a new chat's session id is saved only when a new manager starts."""
@@ -221,8 +220,7 @@ def open_manager(flow, in_shell, environ=os.environ, resume=False, message=None)
     command = config.get('crew', 'manager_command') or crew.DEFAULT_MANAGER
     if config.PROJECT:
         command = 'env SIDEQUEST_PROJECT=' + shlex.quote(config.PROJECT) + ' ' + command
-    argv, new_session = crew.manager_argv(command, crew.manager_prompt(DATA, SIDEQUEST), folder, resume,
-                                          message=message)
+    argv, new_session = crew.manager_argv(command, crew.manager_prompt(DATA, SIDEQUEST), folder, resume)
     flow.agent_command = shlex.join(argv[:-1])
 
     def started():
@@ -264,8 +262,6 @@ def main():
                         help='with --status: print each worker\'s run.json record and the shared view as JSON')
     parser.add_argument('--again', action='store_true',
                         help='start a worker even when one is recorded as running, or the ticket is with someone else')
-    parser.add_argument('--message', default=None,
-                        help="the person's words, added to each worker's prompt (the dashboard's t and A), or to the manager's (m)")
     parser.add_argument('--dry-run', action='store_true',
                         help='show what would start (workers, or the manager without keys); launch nothing')
     parser.add_argument('--after-stop', action='store_true',
@@ -303,7 +299,7 @@ def main():
             print('would open the crew manager: ' + (config.get('crew', 'manager_command') or crew.DEFAULT_MANAGER))
             return 0
         try:
-            return open_manager(flow, in_shell, resume=ask_resume(args.resume), message=args.message)
+            return open_manager(flow, in_shell, resume=ask_resume(args.resume))
         except RuntimeError as exc:
             print('sidequest crew: ' + str(exc), file=sys.stderr)
             return 1
@@ -320,8 +316,7 @@ def main():
         lines, skipped = crew.dispatch(keys, find_worktree, tickets_dir(), launch, DATA,
                                        clock.isoformat(timespec='seconds'), args.again, args.dry_run,
                                        waiting=lambda key: waiting_reason(found.get(key), skip),
-                                       challenger=challenger, alive=pane_alive(flow), rework=rework_line(found, prs),
-                                       message=args.message)
+                                       challenger=challenger, alive=pane_alive(flow), rework=rework_line(found, prs))
     except RuntimeError as exc:
         print('sidequest crew: ' + str(exc), file=sys.stderr)
         return 0 if args.after_stop else 1
