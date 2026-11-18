@@ -249,7 +249,7 @@ class DashboardAuditTests(unittest.TestCase):
 
     def test_a_worker_outside_the_queue_keeps_its_worktree(self):
         app = self.ai_app()
-        self.worker("OUT-1")
+        self.worker("OUT-1", state="working")
         app.evidence.windows["OUT-1"] = "/trees/OUT-1"
         app.view = "AI"
         row = next(ticket for ticket in app.visible() if ticket.key == "OUT-1")
@@ -257,7 +257,7 @@ class DashboardAuditTests(unittest.TestCase):
 
     def test_the_ai_lane_count_is_the_number_of_rows_in_its_list(self):
         app = self.ai_app()
-        self.worker("OUT-1")
+        self.worker("OUT-1", state="working")
         app.tickets[0].status = "Blocked"
         app.view = "AI"
         self.assertEqual(app.lane_count("AI"), len(app.visible()))

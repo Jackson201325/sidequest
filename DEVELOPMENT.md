@@ -204,7 +204,8 @@ same Stop hook starts the challenger again. The manage skill starts each next st
 "finished" with the code fingerprint bin/sidequest-run.py computes (HEAD, `git diff HEAD`, untracked
 files; read-only Git); hooks never count. A second fingerprint, "change", is the patch-id of the diff from
 the merge-base with workspace.base_ref plus untracked files; runs.ran accepts it for qa-review only, so a
-base update alone does not make qa-review due again. runs.after_ship moves the AI-mode row to qa-review when the
+base update alone does not make qa-review due again. runs.after_ship shows qa-review ready when the
+record's ready step has the same "change" as the last finished qa-review. runs.after_ship moves the AI-mode row to qa-review when the
 ticket has an open PR, except a failed step, which stays where it failed.
 sidequest/court.py owns the court rule (infer) and the Jira stage map (ALIASES, REWORK, STAGES, stage);
 ticket-tui/core.py and workflow.py import them, so the crew can share one rule (specs/state-sync.md).
@@ -215,7 +216,11 @@ permission Notification set, because a tool that runs after it means the person 
 prompt tells the worker that a workflow's Finish reply is not a stop, so start and implement flow into
 the next step without the person. dispatch takes alive(key, agent) (tmux.role_pane in tmux, else
 None): a working or queued record whose pane is gone starts again; it writes queued before the launch.
-The dashboard reads run.json for the card and AI mode (6).
+The dashboard reads run.json for the card and AI mode (2).
+`sidequest-data run KEY archive` (runs.archive) moves run.json to run.archived.json, replacing an older
+archive; Space x runs it after a confirm box, so the dashboard still never writes run.json itself.
+Space h hides a ticket: App.hidden is saved in the Store under "@hidden" ({"keys": [...]}) and App.lane_rows
+drops those keys from every lane and AI mode; the Hidden lane (7) lists only them.
 The manager opens in a pane below the caller's pane (tmux.open_below, HerdrTerminal.split_below)
 at 40% of its height; tmux tags it with the @sidequest_role pane option, so a second open selects it.
 `sidequest-data update-branch` (sidequest/updates.py update_branch) updates one worktree's branch by

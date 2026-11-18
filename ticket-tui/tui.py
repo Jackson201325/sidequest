@@ -40,7 +40,7 @@ from detail_views import DetailViews, readable_date, source_age, wrap  # noqa: F
 
 WORKFLOW = Path(__file__).resolve().parents[1]
 ROOT = Path(config.workspace_repository() or WORKFLOW).expanduser().resolve()
-VIEWS = ["All", "Needs me", "Waiting", "Clarify", "In Dev", "AI"]
+VIEWS = ["All", "AI", "In Dev", "Needs me", "Waiting", "Clarify", "Hidden"]
 # Right-pane views: key, tab label, internal name.
 TABS = [("a", "Activity", "Activity"), ("p", "Plan", "Plan"), ("d", "Updates", "Updates"),
         ("c", "Questions", "Questions"), ("m", "Meetings", "Meetings"), ("v", "Overview", "Overview"),
@@ -50,14 +50,15 @@ TAB_KEYS = {key: name for key, _, name in TABS}
 PLANS = qa.tickets_dir()
 # Bottom bar. On narrow terminals descriptions shorten first, then MOVE is dropped, then DO.
 # (key, description, short description used when the terminal is narrow)
-FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-6", "lane", ""), ("/", "search", "search")]),
+FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-7", "lane", ""), ("/", "search", "search")]),
           ("DO", [("Space", "open menu", "menu"), ("w", "go to worktree", "work"), ("r", "refresh", "refresh"),
                   ("o", "sort", "sort"), ("+/-", "resize sections", "size")]),
           ("", [("?", "help", "help"), ("q", "quit", "quit")])]
 SPACE_MENU = [("Open", [("j", "Jira"), ("o", "PR"), ("w", "worktree"), ("s", "agent")]),
               ("Work", [("n", "create/open local worktree"), ("c", "crew worker"), ("C", "crew manager"),
-                       ("M", "meeting")])]
+                       ("M", "meeting"), ("x", "clean worker"), ("h", "hide/unhide")])]
 CREW = WORKFLOW / 'bin' / 'sidequest-crew.py'
+DATA_CLI = WORKFLOW / 'bin' / 'sidequest-data.py'
 MEETING = WORKFLOW / 'bin' / 'sidequest-meeting.py'
 AI_HIDDEN_STATUSES = ("blocked",)
 
@@ -71,6 +72,20 @@ def run_crew(args):
         return 'sidequest crew timed out; check sidequest crew --status before starting it again'
     lines = [line.strip() for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     return (lines[-1] if lines else 'sidequest crew exited with status ' + str(done.returncode))[:200]
+
+
+def run_archive(key):
+    """Archive a ticket's worker record through `sidequest-data run`, the only writer of run.json."""
+    try:
+        done = subprocess.run([sys.executable, '-B', str(DATA_CLI), 'run', key, 'archive'], capture_output=True,
+                              text=True, timeout=30, stdin=subprocess.DEVNULL,
+                              env=dict(os.environ, SIDEQUEST_TICKETS_DIR=str(PLANS)))
+    except subprocess.TimeoutExpired:
+        return 'sidequest-data run archive timed out'
+    if done.returncode == 0:
+        return f'Archived the worker record for {key} (run.archived.json)'
+    lines = [line.strip() for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+    return (lines[-1] if lines else 'sidequest-data run exited with status ' + str(done.returncode))[:200]
 
 
 def run_meeting(args):
@@ -259,6 +274,7 @@ class App:
         self.dirty = True
         self.styles = {}
         settings = store.get("@app")
+        self.hidden = set(store.get("@hidden").get("keys", []))
         fraction = settings.get("list_fraction", 0.3)
         if isinstance(fraction, (int, float)) and 0 < fraction < 1:
             self.list_fraction = fraction
@@ -485,6 +501,33 @@ class App:
         self.background("crew", ("Creating the worktree and starting a worker for " if create
                                  else "Starting crew worker for ") + ticket.key, task)
 
+    def toggle_hidden(self, ticket):
+        """Space h: hide the ticket from every lane and AI mode, or show a hidden one again. Local only."""
+        if ticket.key in self.hidden:
+            self.hidden.discard(ticket.key)
+            self.message = f"Unhid {ticket.key}"
+        else:
+            self.hidden.add(ticket.key)
+            self.message = f"Hid {ticket.key}; 7 Hidden lists it"
+        self.store.save("@hidden", {"keys": sorted(self.hidden)})
+
+    def archive_worker(self, ticket):
+        """Space x: confirm, then move the ticket's run.json aside so AI mode and the card drop the worker."""
+        if self.demo:
+            self.message = "Demo: archiving crew workers is disabled"
+            return
+        record = self.views.run_record(ticket.key, PLANS)
+        if not record:
+            self.message = f"No crew worker record for {ticket.key}"
+            return
+        choice = self.choose(f"CLEAN {ticket.key}", [f"Archive the worker record ({record['step']} · {record['state']})",
+                                                     "Cancel"],
+                             "Moves run.json to run.archived.json; the worker itself keeps running · Enter · Esc cancel")
+        if choice != 0:
+            self.message = "Archive cancelled"
+            return
+        self.background("crew", "Archiving the worker record for " + ticket.key, lambda: run_archive(ticket.key))
+
     def crew_manager(self):
         """Space C: the manager in a pane below the dashboard inside tmux or Herdr, else in this terminal."""
         if self.demo:
@@ -651,15 +694,25 @@ class App:
         return view in ("All", "AI") or ticket.lane == view
 
     def lane_rows(self, view):
-        """Every row of a lane, before the search filter and in queue order."""
+        """Every row of a lane, before the search filter and in queue order. Hidden lists only hidden tickets,
+        every other lane leaves them out."""
+        if view == "Hidden":
+            rows = self.all_rows("All")
+            keys = {t.key for t in rows}
+            rows += [t for t in self.all_rows("AI") if t.key not in keys]
+            return [t for t in rows if t.key in self.hidden]
+        return [t for t in self.all_rows(view) if t.key not in self.hidden]
+
+    def all_rows(self, view):
         rows = [t for t in self.tickets if self.in_view(t, view)]
         if view == "AI":
-            # Workers on tickets outside the queue still show.
+            # A ticket that left your queue shows only while its worker still runs.
             known = {t.key for t in self.tickets}
             rows = [t for t in rows if t.status.casefold() not in AI_HIDDEN_STATUSES]
             rows += [Ticket(record["key"], title="(not in your queue)", lane="Clarify",
                             worktree=self.evidence.windows.get(record["key"], ""))
-                     for record in self.views.crew_records(PLANS) if record["key"] not in known]
+                     for record in self.views.crew_records(PLANS)
+                     if record["key"] not in known and record["state"] in ("working", "queued")]
         return rows
 
     def lane_count(self, view):
@@ -778,7 +831,8 @@ class App:
     def summary_card(self, ticket):
         state = self.views.branch_states.get(ticket.key) if ticket.worktree else None
         return card(ticket, now(), last_commit(ticket, self.evidence.worklog), self.environment(ticket),
-                    self.stale_days, local=([branch_state.summary(state)] if state else []) +
+                    self.stale_days, local=(["Hidden · Space h shows it again"] if ticket.key in self.hidden else []) +
+                    ([branch_state.summary(state)] if state else []) +
                     self.views.agent_line(ticket, PLANS),
                     hint=branch_state.qa_hint(ticket, state))
 
@@ -1113,7 +1167,7 @@ class App:
             if sum(len(t) for t, _ in tabs) > detail_width:
                 tabs = tab_strip(True)
             if self.view == "AI":
-                tabs = [(" ✦ AI mode: this ticket's worker · 1-5 back to the ticket lanes ", accent)]
+                tabs = [(" ✦ AI mode: this ticket's worker · 1, 3-7 back to the ticket lanes ", accent)]
             self.put_parts(top + 1, x - 1, tabs, x + detail_width)
             summary, y0 = view.summary, top + 3
             for i, line in enumerate(summary):
@@ -1234,6 +1288,10 @@ class App:
             self.start_work(ticket)
         elif key == "c":
             self.crew_worker(ticket)
+        elif key == "x":
+            self.archive_worker(ticket)
+        elif key == "h":
+            self.toggle_hidden(ticket)
 
     def help(self):
         lines = ["Sidequest attention queue / keys", "",
@@ -1242,8 +1300,9 @@ class App:
                  "  Ctrl-f/b      Page the ticket list          Ctrl-d/u  Scroll the preview",
                  "  h / l, Enter  List / preview pane           gl / gL   Next / previous ticket needing you",
                  "  + / -         Grow / shrink ticket section   =       Reset 30/70 split (size is remembered)",
-                 "  1..5          All / Needs me / Waiting / Clarify / In Dev",
-                 "  6             ✦ AI mode: every ticket's crew pipeline, Blocked hidden; rows say why a stopped pipeline stopped; details show its worker",
+                 "  1, 3..6       All / In Dev / Needs me / Waiting / Clarify",
+                 "  2             ✦ AI mode: every ticket's crew pipeline, Blocked hidden; rows say why a stopped pipeline stopped; details show its worker",
+                 "  7             ⊘ Hidden: tickets you hid with Space h; Space h there shows one again",
                  "  /             Filter while typing (Enter keeps)  Esc  Clear filter, back to list",
                  "",
                  "WAIT starts at the later of Jira status entry or first assignment to you.",
@@ -1262,6 +1321,8 @@ class App:
                  "  j Jira   o PR   w worktree shell   s agent workflows / custom prompt",
                  "  n create/reuse the ticket worktree (fix/ for Bugs) and open it: its tmux window, else a shell",
                  "  c start (or restart) the ticket's crew worker   C open the crew manager (sidequest crew)",
+                 "  x clean: archive the ticket's worker record (run.json → run.archived.json); AI mode drops it",
+                 "  h hide the ticket from every lane and AI mode (7 Hidden lists them), or unhide it there",
                  "  M meeting: ticket (loads its notes) or general; meeting.command in a pane below; summary in m Meetings",
                  "",
                  "DATA",
@@ -1411,7 +1472,7 @@ class App:
                 self.resize_sections({"+": 1, "-": -1, "=": 0}[key])
             elif key in ("h", "l", "\n", "\r"):
                 self.focus_pane = "list" if key == "h" else "preview"
-            elif isinstance(key, str) and len(key) == 1 and key in "123456":
+            elif isinstance(key, str) and len(key) == 1 and key in "1234567":
                 self.view, self.index, self.preview_scroll = VIEWS[int(key) - 1], 0, 0
             elif key == "/":
                 self.blocking(self.search)

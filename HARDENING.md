@@ -781,6 +781,16 @@ changed code, plus the tests for other places that use shared files the diff tou
 2026-11-17: Challenger fixes every defect. tests/test_crew.py failed first. Step 6 no longer limits fixes to
 the ticket's scope or asks before a product or plan change; it fixes each defect with a failing test first and
 lists the product and plan changes in challenge.md. It still never commits, pushes or changes Jira.
+2026-11-17: Clean a ticket's worker record. tests/test_runs.py and ticket-tui/test_crew_tab.py failed first (no
+archive command, no Space x). Records of finished tickets stayed in AI mode as "(not in your queue)" rows.
+`sidequest-data run KEY archive` moves run.json to run.archived.json (local file only; nothing is deleted and
+no remote changes); Space x confirms first and is disabled in demo mode. No refresh or test archives a real record.
+2026-11-17: Hide a ticket. ticket-tui/test_hide.py failed first (no Space h, no H). Hiding is local to the
+dashboard's Store ("@hidden"); it changes no Jira, GitHub or ticket files, and H brings hidden tickets back.
+2026-11-17: Reassigned tickets stayed in AI mode. ticket-tui/test_crew_tab.py failed first: a ready record on a
+ticket no longer in the queue showed as "(not in your queue)". Such rows now show only while the worker is
+working or queued. The same day the lanes were reordered (All, AI, In Dev, Needs me, Waiting, Clarify, Hidden);
+test_keys checks the order, and the H toggle became lane 7 Hidden.
 2026-11-18: Crew pipelines waited for the person between steps. tests/test_crew.py failed first. The worker
 prompt names the whole list (start → implement → qa-local → ship-check → challenge → qa-review), says to go on
 to the next step and never ask what to do next, and adds step 7, rework: a qa-review or challenge defect goes
@@ -796,6 +806,12 @@ workspace.base_ref, plus untracked files (read-only Git). `run KEY ran qa-review
 fingerprint is equal; other steps still use the full fingerprint, because ship-check and the challenger must
 see the merged code. The worker prompt also skips qa-review, noted "Skipped: <why>", when the change since the
 last qa-review is only tests, docs, comments or formatting, and runs it when unsure.
+2026-11-18: A qa-review that was already done showed as "waiting on you". tests/test_runs.py and
+tests/test_crew.py failed first. When `ran qa-review` said skip, the worker recorded nothing, so the record
+stayed at challenge and the open PR made after_ship show qa-review waiting. The worker now records
+`qa-review ready --note "Already done: ..."`, and runs.after_ship shows qa-review ready (✓) when the ready
+step's "change" fingerprint equals the last qa-review's. A changed fingerprint, a question or a failure
+still shows as before.
 2026-11-18: State sync step 1 (specs/state-sync.md). tests/test_court.py failed first. The court rule (infer)
 and the Jira stage map (ALIASES, REWORK, STAGES) moved from ticket-tui/core.py and workflow.py to
 sidequest/court.py, with normalise and stage helpers. ticket-tui imports them back; no behaviour changed and

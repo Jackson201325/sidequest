@@ -75,9 +75,14 @@ class KeyTests(unittest.TestCase):
         self.press("1")
         self.assertEqual(self.app.view, "All")
 
-    def test_5_shows_only_tickets_in_development_including_rework(self):
+    def test_number_keys_follow_the_tab_order_all_ai_in_dev_needs_me_waiting_clarify_hidden(self):
+        for number, view in enumerate(("All", "AI", "In Dev", "Needs me", "Waiting", "Clarify", "Hidden"), 1):
+            self.press(str(number))
+            self.assertEqual(self.app.view, view)
+
+    def test_3_shows_only_tickets_in_development_including_rework(self):
         from workflow import stage_context
-        self.press("5")
+        self.press("3")
         self.assertEqual(self.app.view, "In Dev")
         shown = self.app.visible()
         self.assertTrue(shown, "demo data must contain a ticket in development")

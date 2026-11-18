@@ -16,7 +16,7 @@ from sidequest import runs
 
 # Lane glyphs: filled = your move, empty = waiting, ? = unclear.
 LANE_GLYPH = {"Needs me": "●", "Waiting": "○", "Clarify": "?", "Done": "✓"}
-VIEW_GLYPH = {**LANE_GLYPH, "In Dev": "◆", "AI": "✦"}
+VIEW_GLYPH = {**LANE_GLYPH, "In Dev": "◆", "AI": "✦", "Hidden": "⊘"}
 CI_GLYPH = {"green": "✓", "failing": "✗", "pending": "…", "mixed": "~"}
 
 # Focused panel: heavy border; other panel: light rounded border. Focus is visible by shape.
