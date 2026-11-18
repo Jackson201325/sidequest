@@ -796,3 +796,8 @@ workspace.base_ref, plus untracked files (read-only Git). `run KEY ran qa-review
 fingerprint is equal; other steps still use the full fingerprint, because ship-check and the challenger must
 see the merged code. The worker prompt also skips qa-review, noted "Skipped: <why>", when the change since the
 last qa-review is only tests, docs, comments or formatting, and runs it when unsure.
+2026-11-18: State sync step 1 (specs/state-sync.md). tests/test_court.py failed first. The court rule (infer)
+and the Jira stage map (ALIASES, REWORK, STAGES) moved from ticket-tui/core.py and workflow.py to
+sidequest/court.py, with normalise and stage helpers. ticket-tui imports them back; no behaviour changed and
+the existing queue tests pass unchanged. The package no longer needs ticket-tui on the path for this rule.
+Verification: bin/check.
