@@ -49,8 +49,6 @@ TABS = [("a", "Activity", "Activity"), ("i", "AI", "AI"), ("p", "Plan", "Plan"),
 TAB_KEYS = {key: name for key, _, name in TABS}
 # Optional per-ticket plans stay outside this source tree.
 PLANS = qa.tickets_dir()
-# The LIVE box reads the worker's pane this often (seconds), keeping this many lines for P.
-LIVE_EVERY, LIVE_LINES = 2.0, 200
 AI_GROUPS = ("NEEDS YOU", "WORKING", "WITH OTHERS", "NO WORKER")
 # Bottom bar. On narrow terminals descriptions shorten first, then MOVE is dropped, then DO.
 # (key, description, short description used when the terminal is narrow)
@@ -277,7 +275,6 @@ class App:
         self.refresh_status = ""
         self.refresh_started = 0
         self.jobs = {}
-        self.live_busy, self.live_at = False, 0.0
         self.ai_fold, self.ai_compact, self.ai_activity = True, True, False   # AI mode: z, v, L
         self.pending_page = None
         self.again = {}  # automatic reloads asked for while their job ran
@@ -795,15 +792,6 @@ class App:
     def ai_view(self, ticket):
         return reconcile.view(ticket, self.views.run_record(ticket.key, PLANS), self.views.branch_states.get(ticket.key))
 
-    def ai_record(self, ticket):
-        shown = self.ai_view(ticket)
-        return shown.shown if shown else None
-
-    def ai_rank(self, ticket):
-        """The person's turn first; a worker waiting on someone else sorts after the busy ones."""
-        shown = self.ai_view(ticket)
-        return shown.rank if shown else len(runs.ORDER) + 1
-
     def ai_needs_you(self, rows=None, views=None):
         rows = self.visible() if rows is None else rows
         views = views or {t.key: self.ai_view(t) for t in rows}
@@ -870,9 +858,6 @@ class App:
                 self.views.branch_states = data
             elif name == "diff":
                 self.pending_page = data
-            elif name == "live":
-                self.live_busy = False
-                self.views.live[data[0]] = data[1:]
             elif name == "job_done":
                 self.jobs.pop(data, None)
                 if data in self.again:
@@ -994,7 +979,7 @@ class App:
         if self.view == "AI" and self.ai_activity:
             return self.views.crew_activity_rows([r for r in self.views.crew_records(PLANS) if r["key"] not in self.hidden])
         if self.view == "AI":
-            return self.views.agent_rows(ticket, PLANS, live_first=True)
+            return self.views.agent_rows(ticket, PLANS)
         return self.views.rows(self.detail_tab, ticket, PLANS, "heroku" in self.jobs,
                                lambda: standup.view_lines(self.standup_data(), ages()))
 
@@ -1039,7 +1024,7 @@ class App:
                 evidence.environment_error, self.standup_time, int(time.time() // 60), self.views.frame,
                 self.views.run_version(self.views.run_paths(PLANS) if self.view == "AI" else
                                        [PLANS / selected.key / "run.json"] if selected else []),
-                self.views.live.get(selected.key) if selected else None, self.ai_fold, self.ai_compact,
+                self.ai_fold, self.ai_compact,
                 self.ai_activity)
 
     def cached_viewport(self):
@@ -1353,7 +1338,7 @@ class App:
         role = self.worker_role(ticket.key, record) if record else None
 
         def task():
-            # In the AI views w and Enter go to the worker's own pane, the one LIVE reads; else the window.
+            # In the AI views w and Enter go to the worker's own pane; else the ticket's window.
             return (role and workflow.focus(role)) or workflow.open(ticket.key, ticket.worktree)
         self.background('workspace', 'Finding ' + ticket.key + ' workspace', task, 'launch')
 
@@ -1392,7 +1377,7 @@ class App:
                  "  h / l, Enter  List / preview pane           gl / gL   Next / previous ticket needing you",
                  "  + / -         Grow / shrink ticket section   =       Reset 30/70 split (size is remembered)",
                  "  1, 3..6       All / In Dev / Needs me / Waiting / Clarify",
-                 "  2             ✦ AI console: groups (Needs you, Working; z unfolds the rest), live pane below; Enter goes to it, v cells, L activity",
+                 "  2             ✦ AI console: groups (Needs you, Working; z unfolds the rest); Enter goes to the worker's pane, v cells, L activity",
                  "                ⚠ rework: Jira or the PR sent the work back while the worker is past implement",
                  "                ⚠ merge conflict: the branch conflicts with main (GitHub, else the last fetched base)",
                  "  7             ⊘ Hidden: tickets you hid with Space h; Space h there shows one again",
@@ -1405,7 +1390,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  i AI: crew pipeline, LIVE pane (w goes to it), SYNC; P peek, D diff   s Work log  f Flow  u Standup",
+                 "  i AI: crew pipeline and SYNC (w goes to the worker's pane); D diff   s Work log  f Flow  u Standup",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1431,10 +1416,10 @@ class App:
 ]
         self.pager(lines)
 
-    def pager(self, lines, headings=True, bottom=False, title="", styler=None):
+    def pager(self, lines, headings=True, title="", styler=None):
         """Full-screen read-only lines: j/k and Ctrl-d/u scroll, any other key returns. headings: style
-        upper-case lines; bottom: open at the end (a live pane's newest lines); title leads the bottom bar."""
-        top = len(lines) if bottom else 0
+        upper-case lines; title leads the bottom bar."""
+        top = 0
         while True:
             height, _ = self.screen.getmaxyx()
             page = max(1, height - 2)
@@ -1475,55 +1460,14 @@ class App:
             self.pager(lines, headings=False, title=f"{key} · DIFF, read-only", styler=diff_style)
             self.dirty = True
 
-    def peek(self):
-        """P: the selected worker's last live capture, full screen and read-only."""
-        ticket = self.selected()
-        live = self.views.live.get(ticket.key) if ticket else None
-        if not live or live[0] is None:
-            self.message = live[1] if live else "No live view yet; open the i AI tab first"
-            return
-        self.pager(live[0].splitlines(), headings=False, bottom=True,
-                   title=f"{ticket.key} · LIVE {live[1] or ''}, read-only (w goes to the pane)")
-
     @staticmethod
     def worker_role(key, record):
         """The crew pane that runs the record's step: the challenger at challenge, else the worker."""
         return ("crew-challenger:" if record["step"] == "challenge" else "crew-worker:") + key
 
-    def live_target(self):
-        """(key, pane role) to read while a worker's LIVE box is on screen, else None."""
-        ticket = self.selected()
-        if self.demo or not ticket or not (self.view == "AI" or self.detail_tab == "AI"):
-            return None
-        record = self.views.run_record(ticket.key, PLANS)
-        return (ticket.key, self.worker_role(ticket.key, record)) if record else None
-
     def ai_shown(self):
         """True while the selected ticket's AI view (the i AI tab or AI mode) is on screen."""
         return self.view == "AI" or self.detail_tab == "AI"
-
-    def read_live(self, key, role):
-        try:
-            text, note = self.workflow_factory().capture(role, LIVE_LINES)
-        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
-            text, note = None, str(exc)
-        return key, text, note, time.time()
-
-    def poll_live(self):
-        """Read the LIVE pane in its own thread every LIVE_EVERY seconds; never a job, so no loading banner."""
-        target = self.live_target()
-        if not target or self.live_busy or time.monotonic() - self.live_at < LIVE_EVERY:
-            return
-        self.live_busy, self.live_at = True, time.monotonic()
-
-        def worker():
-            payload = (target[0], None, "Live view failed", time.time())
-            try:
-                payload = self.read_live(*target)
-            finally:
-                self.events.put(("live", payload))
-
-        threading.Thread(target=worker, daemon=True).start()
 
     def loop(self, screen):
         self.screen = screen
@@ -1540,7 +1484,6 @@ class App:
         last_spinner = -1
         while True:
             self.drain()
-            self.poll_live()
             if self.pending_page:
                 self.show_pending_page()
             if time.monotonic() - last_ranked >= 60:
@@ -1664,8 +1607,6 @@ class App:
                 ticket = self.selected()
                 if ticket:
                     self.jump(ticket)
-            elif key == "P":
-                self.peek()
             elif key == "D" and self.selected():
                 self.show_diff(self.selected())
             elif key == "y" and self.detail_tab == "Standup":

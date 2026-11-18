@@ -1,8 +1,9 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
 Status: agreed (2026-11-18). Phases 1-5 were implemented; on 2026-11-18 the person removed every way to
-send to a worker (input mode, t, A, y/n, m, `sidequest crew --message`). What stays: the LIVE view with
-its pane name, P peek, D diff, the AI-mode console and the activity feed; w and Enter go to the pane. Builds on specs/state-sync.md
+send to a worker (input mode, t, A, y/n, m, `sidequest crew --message`). Later the same day the LIVE
+preview and P peek were removed too. What stays: D diff, the AI-mode console and the activity feed; w and
+Enter go to the worker's pane. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -156,3 +157,10 @@ before; in the ticket lanes `w` is unchanged.
 After trying it, the person removed every way the dashboard sends to a crew pane: input mode (laggy), `t`
 tell, `A` answer, `y`/`n` dialog keys, `m` ask the manager and `sidequest crew --message`. They use `w` to work
 in the worker's own pane. The dashboard now only reads panes (`capture-pane`) and selects them (`w`, `Enter`).
+
+## Live preview removed (2026-11-18)
+
+The person removed the LIVE preview as well: the box in the AI tab and AI mode, the 2-second pane reads,
+`P` peek, and `capture` in tmux, the terminal adapter and the workflow. Dead code they left was swept:
+`App.ai_record`/`ai_rank`, `reconcile.shown_record`, unused re-exports in layout and the pager's `bottom`.
+Kept: `tmux.role_place` and `WorkspaceWorkflow.focus`, which `w` and `Enter` use to go to the worker's pane.

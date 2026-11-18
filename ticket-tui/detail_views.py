@@ -22,7 +22,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest import court, questions, runs
 from sidequest.reconcile import crew_label, handed_off, stop_reason, view
 
-LIVE_ROWS, LIVE_FIRST_ROWS = 12, 20
 
 HEADING_MARK = "\x00"  # plan_document's heading marker; never shown
 
@@ -83,7 +82,6 @@ class DetailViews:
         self.meetings_cache = {}
         self.runs_cache = {}
         self.frame = 0                   # animation frame for crew glyphs, set by the dashboard
-        self.live = {}                   # key -> (pane text or None, note, read at), from the dashboard's live reads
 
     def rows(self, tab, ticket, plans, loading=False, standup=None):
         """Every row of a detail tab, refresh errors first. `standup` returns the Standup tab's lines."""
@@ -308,19 +306,6 @@ class DetailViews:
                 f"Worker  {record['step']} · {runs.LABELS[record['state']]} · {runs.age(record.get('updated'), clock)}",
                 f"Shown   {shown.shown['step']} · {shown.label}")
 
-    def live_rows(self, key, limit=LIVE_ROWS):
-        """The LIVE box: the last lines of the worker's pane, read by the dashboard every few seconds."""
-        live = self.live.get(key)
-        stamp = f" · {datetime.fromtimestamp(live[2]).strftime('%H:%M:%S')}" if live and live[2] else ""
-        place = f" · {live[1]}" if live and live[0] is not None and live[1] else ""
-        rows = [Row(""), Row("LIVE" + place + stamp, "heading")]
-        if not live:
-            return rows + [Row("Reading the worker pane…", "dim")]
-        text, note, _ = live
-        if text is None:
-            return rows + [Row(note, "dim")]
-        return rows + [Row("│ " + line) for line in (text.splitlines()[-limit:] or [""])]
-
     def crew_activity_rows(self, records):
         """L in AI mode: every worker's run.json history in one feed, newest first."""
         entries = sorted(((entry.get("at") or "", record["key"], entry) for record in records
@@ -331,9 +316,8 @@ class DetailViews:
             rows.append(Row(line + (f"  {entry['note']}" if entry.get("note") else "")))
         return rows if entries else rows + plain("No worker activity yet.")
 
-    def agent_rows(self, ticket, plans, live_first=False):
-        """One ticket's whole crew story, newest change first. live_first (AI mode): the LIVE pane comes
-        right after the state, larger, so the manager sees what the worker does."""
+    def agent_rows(self, ticket, plans):
+        """One ticket's whole crew story, newest change first."""
         if not ticket:
             return plain("No tickets in this view.")
         record = self.run_record(ticket.key, plans)
@@ -353,11 +337,10 @@ class DetailViews:
             rows.append(Row("⚠ " + shown.conflict, "current"))
         if reason:
             rows.append(Row("→ " + reason))
-        rows = (rows + self.live_rows(ticket.key, LIVE_FIRST_ROWS) + [Row("")] + pipeline if live_first
-                else pipeline + rows + self.live_rows(ticket.key))
+        rows = pipeline + rows
         rows += [Row(""), Row("SYNC", "heading")] + plain(*self.sync_lines(ticket, record, shown, clock))
         rows += plain("", questions_line,
-                      "w goes to the worker's pane to answer or steer it; P peeks at it.  Restart it: sidequest crew " + ticket.key + " --again",
+                      "w goes to the worker's pane to answer or steer it.  Restart it: sidequest crew " + ticket.key + " --again",
                       "Ask the manager about every ticket: sidequest crew")
         rows += [Row(""), Row("HISTORY", "heading")]
         for entry in reversed(record.get("history") or []):

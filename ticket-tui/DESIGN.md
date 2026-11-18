@@ -223,3 +223,5 @@ Phase 5 of 5.
 2026-11-18: Input mode (i to type into the worker) was removed: it lagged. y/n, t, A, P and D stay.
 2026-11-18: LIVE names its pane (tierrewards:6 TRD-725 · pane %24); in the AI views w and Enter go to that pane.
 2026-11-18: t, A, y/n and m were removed too: the dashboard only shows workers (LIVE, P, D) and w goes to the pane.
+2026-11-18: The LIVE preview and P peek were removed as well; the dashboard no longer reads worker panes. w and Enter
+go to the pane; D, the AI console and the activity feed stay.

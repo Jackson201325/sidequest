@@ -13,7 +13,7 @@ from workflow import STAGE_LABELS, next_owner, stage_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest import runs
-from sidequest.reconcile import crew_label, handed_off, quiet, shown_record, stop_reason, view, idle_reason  # noqa: F401
+from sidequest.reconcile import crew_label, handed_off, idle_reason, view  # noqa: F401
 
 # Lane glyphs: filled = your move, empty = waiting, ? = unclear.
 LANE_GLYPH = {"Needs me": "●", "Waiting": "○", "Clarify": "?", "Done": "✓"}
