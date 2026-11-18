@@ -6,7 +6,8 @@ then creates a worktree for each sync ticket and each of your open PRs that has 
 branch is reused (local, then origin), a new one is fix/ for a Bug and feature/ otherwise, and
 workspace.copy_files are copied in. Tickets with a merged PR are skipped. Then the tmux session
 (workspace.tmux_session; with workspace.terminal herdr, a Herdr workspace of that name with one tab per
-window) gets one window per worktree, in the order the tickets were assigned to you,
+window) gets one window per worktree (none for a ticket hidden in the dashboard with Space h),
+in the order the tickets were assigned to you,
 plus workspace.windows; windows are reused and moved, never closed, except the `chat` window: with
 workspace.chat set, each online sync replaces it with an agent that reads the team chat since the last
 read (the sidequest-chat skill; --offline and a recent --when-due skip it). workspace.on_up commands run
@@ -102,7 +103,7 @@ def up_all(argv):
 if '--all' in sys.argv[1:]:
     raise SystemExit(up_all(sys.argv[1:]))
 try:
-    from sidequest import app_booking, chat, cleanup, collector, config, github, gitutil, sync, terminal_mode, tmux, updates
+    from sidequest import app_booking, chat, cleanup, collector, config, github, gitutil, hidden, sync, terminal_mode, tmux, updates
 except ValueError as exc:
     print('sidequest up: ' + str(exc), file=sys.stderr)
     raise SystemExit(2)
@@ -131,7 +132,7 @@ def session_windows(snapshot, repository, save=True):
     root = values.get('worktrees_dir') or str(Path(repository).parent)
     session = terminal_mode.session_name(values, config.PROJECT)
     remembered = sync.remember_order(config.STATE_DIR / 'window-order.json', snapshot, save)
-    return session, sync.layout(snapshot, parse_worktrees(listed), extras, root, remembered)
+    return session, sync.layout(snapshot, parse_worktrees(listed), extras, root, remembered, hidden.keys())
 
 
 def personal_sessions(dry_run):

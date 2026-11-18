@@ -657,7 +657,8 @@ sync ticket (`sync.tickets_jql`) and each of your open PRs that has none, reusin
 branches (`fix/` for a new Bug branch, `feature/` otherwise) and copying `workspace.copy_files`.
 Tickets with a merged PR are skipped. Then the tmux session (`workspace.tmux_session`) gets one
 window per worktree, in the order the tickets were first assigned to you (remembered after a ticket
-leaves your list), the main checkout first, plus `workspace.windows`:
+leaves your list), the main checkout first, plus `workspace.windows`. A ticket you hid in the dashboard
+(Space `h`) gets no window; a window that is already open stays, because windows are never closed:
 
 ```json
 "windows": [
@@ -772,7 +773,7 @@ sidequest crew                  # open the manager (Opus) in a pane below this o
 sidequest crew --continue       # continue the last manager chat; --new starts a new one
 sidequest crew APP-1 APP-2      # start a worker (Sonnet) in each ticket's worktree window, in the background
 sidequest crew --status         # every worker's step and state, the ones waiting on you first
-sidequest crew --status --json  # each worker's run.json record and the shared view; hidden tickets left out
+sidequest crew --status --json  # each worker's run.json record and the shared view; hidden tickets only counted
 ```
 
 Each worker runs the bundled workflows in order: start (skipped when plan.md exists),
@@ -819,6 +820,9 @@ back to run.json to restore it.
 To take a ticket out of your view without touching its files, press Space `h`: the ticket leaves every
 lane and AI mode, and the choice stays across restarts (it is kept in the dashboard's local database).
 Press `7` for the Hidden tab: it lists the hidden tickets (their card says Hidden); Space `h` there unhides one.
+Hidden tickets also stay out of every agent's context: `sidequest-data snapshot` and `run list`, `sidequest crew
+--status` (only a count), the chat check's ticket notes, and the windows `sidequest up` opens. A command you run
+for one named ticket still works.
 `sidequest crew` needs the ticket's own worktree (`sidequest start KEY`); Space `c` creates it. It reads each ticket from Jira first and skips one that is assigned to someone else, is in a `crew.skip_statuses` status (default: every review, QA, approved and done status in the Flow view's status map, plus Blocked) or could not be read from Jira; an unassigned ticket starts. `--again` starts it anyway. When Jira or the PR sent the work back (rework, from Jira and the last snapshot's open PRs; no GitHub call) and the worker is past implement, it starts again at implement with the cause, even in a skipped status. The Jira lookups run in parallel. `--status` shows each ticket's Jira status, what the dashboard shows (`[shown: implement · rework]`) and any ⚠ conflict line, and leaves tickets hidden in the dashboard out. A worker that is recorded as
 working is not started twice while its tmux pane is open; when the pane is gone it starts again without
 `--again`. `--again` restarts it, `--dry-run` previews. In tmux each ticket keeps one

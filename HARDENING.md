@@ -862,3 +862,12 @@ line for a working or queued worker on a ticket Jira calls done. It now shows "J
 runs" (not counted as needing you). The spec's Contract, UI and Agents sections now describe the built code;
 the Space c help, the README crew paragraph and the manager prompt (`crew --status --json`) match it.
 Verification: bin/check.
+2026-11-18: sidequest up opened windows for hidden tickets. tests/test_hidden_windows.py failed first. sync.layout
+takes hidden keys and gives their worktrees no window; session_windows reads them with sidequest/hidden.py
+(read-only). The main checkout and workspace.windows extras stay, and an open window is still never closed.
+Verification: bin/check.
+2026-11-18: Hidden tickets reached agents. tests/test_hidden_context.py and tests/test_crew_sync.py failed first.
+`sidequest-data snapshot` and `collect` print a copy without hidden tickets and their PRs (only a count); the
+stored snapshot and the dashboard are unchanged. `run list` leaves hidden workers out, `crew --status` gives only
+a count, and `chat ticket` prints SKIPPED and saves nothing for a hidden ticket. The manage and chat skills say
+not to look for or mention them. Single-ticket commands the person names still work. Verification: bin/check.

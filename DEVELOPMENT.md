@@ -221,6 +221,9 @@ bin/sidequest-crew.py builds the same view with reconcile.from_jira and snapshot
 crew.dispatch(rework=...) restarts at implement. sidequest/hidden.py reads the dashboard's "@hidden"
 keys read-only, so `crew --status` and the manager leave hidden tickets out.
 Lane rows draw App.agent_glyph in layout's "agent" column; App.list_title adds the shared "need you" count.
+sync.layout(hidden=...) leaves hidden tickets' worktrees out of the windows `sidequest up` opens.
+hidden.filter_snapshot gives agents a snapshot without hidden tickets (sidequest-data snapshot/collect output);
+run list, crew --status (a count only) and chat ticket (SKIPPED) leave them out too.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a

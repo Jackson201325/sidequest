@@ -143,8 +143,8 @@ refresh. Later steps run again because `ran` sees new code.
 ## Agents (as built)
 
 - `sidequest crew --status` adds `[shown: <step> · <label>]` and `⚠ <conflict>` after the raw state,
-  leaves hidden tickets out and names them in a last `Hidden:` line.
-- `sidequest crew --status --json`: `{"workers": [{key, record, view}], "hidden": [...]}`; `view` is
+  leaves hidden tickets out and counts them in a last line (never their keys).
+- `sidequest crew --status --json`: `{"workers": [{key, record, view}], "hidden": <count>}`; `view` is
   null when Jira could not be read. The sidequest-manage skill reports from `view`, runs `crew KEY` on
   rework and leaves hidden tickets out of everything.
 
@@ -175,7 +175,7 @@ refresh. Later steps run again because `ran` sees new code.
    Done 2026-11-18. The crew CLI reads open PRs from the last published snapshot (no GitHub call) and
    builds facts with `reconcile.from_jira`; `dispatch(rework=...)` starts at implement with the cause
    and ignores the waiting skip (rework never skips). `--status` adds `[shown: ...]` and the ⚠ line;
-   `--status --json` is `{"workers": [{key, record, view}], "hidden": [...]}`. Tickets hidden in the
+   `--status --json` is `{"workers": [{key, record, view}], "hidden": <count>}`. Tickets hidden in the
    dashboard (`sidequest/hidden.py`, read-only) stay out of the status and the manager's context.
    The CLI has no local merge-tree check; its view uses GitHub's `mergeable` only. The wider
    `may_start` rule is still not adopted: today's skip list stays, plus the rework exception.
@@ -213,3 +213,12 @@ The person asked for the pipeline as a tab in the details panel, beside Activity
 `i AI` shows the selected ticket's worker story (the same rows AI mode shows) plus a SYNC block:
 `Jira    QA Failed (Build, your turn)` / `Worker  qa-review · ready for you · 2h` / `Shown   implement ·
 rework`. The AI lane stays as the overview of every worker. Both read only `reconcile.view`.
+
+## Hidden tickets in agent context (2026-11-18)
+
+No agent context includes a ticket hidden in the dashboard: `sidequest-data snapshot`/`collect` output
+(`hidden.filter_snapshot`: tickets and their open and merged PRs left out, only `hidden_left_out` as a
+count; the stored snapshot is unchanged), `sidequest-data run list`, `sidequest crew --status` (a count,
+never keys) and `sidequest-data chat ticket` (prints SKIPPED, saves nothing). `sidequest up` opens no
+window for a hidden ticket. A command the person runs for one named ticket (`ticket KEY`, `crew KEY`,
+Space s) still works.
