@@ -18,7 +18,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import chat, config
+from sidequest import chat, config, hidden
 from sidequest.identity import TZ
 from sidequest.qa import ticket_dir
 from sidequest.ticket_keys import is_key
@@ -53,6 +53,8 @@ def main():
         elif options.command == 'save':
             print('SAVED ' + str(chat.append(config.DATA_DIR / 'chat' / (now.date().isoformat() + '.md'),
                                              now.strftime('%H:%M'), sys.stdin.read())))
+        elif options.command == 'ticket' and options.key.upper() in hidden.keys():
+            print('SKIPPED ' + options.key.upper() + ': hidden in the dashboard; leave it out of the digest too')
         elif options.command == 'ticket':
             print('SAVED ' + str(chat.append(ticket_dir(options.key.upper()) / 'chat.md',
                                              now.strftime('%Y-%m-%d %H:%M') + ' · ' + config.CHATS[name],

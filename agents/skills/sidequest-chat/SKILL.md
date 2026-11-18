@@ -35,7 +35,8 @@ direct question or request to the user that nobody answered yet. Leave out greet
 small talk; keep decisions, requests, blockers, dates and ticket keys.
 - Save it: `{{SIDEQUEST_DATA}} chat save` with the digest on standard input.
 - For each ticket key named in a message, add those lines to the ticket:
-  `{{SIDEQUEST_DATA}} chat ticket APP-123` with the lines on standard input.
+  `{{SIDEQUEST_DATA}} chat ticket APP-123` with the lines on standard input. When it prints SKIPPED,
+  the ticket is hidden in the dashboard: leave its lines out of the digest too and do not mention it.
 - When a message answers a logged question (`{{SIDEQUEST_DATA}} questions APP-123 list`),
   record it with `questions APP-123 answer Q1 "..." --by WHO --via <chat>`.
 If nothing from people arrived in the window, save the digest `- No messages from people.`

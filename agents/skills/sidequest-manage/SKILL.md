@@ -18,9 +18,9 @@ which source failed and why.
   Report from `view`: its step, label, `needs_person`, `rework` and `conflict`. A `view` of null means
   Jira could not be read; say so and use the record. `{{SIDEQUEST_DATA}} run list --json` gives each
   worker's history.
-- Hidden tickets: the `hidden` list in that JSON holds tickets the user hid in the dashboard. Leave them
-  out of everything: the report, the snapshot's tickets, suggestions and starts. Start one only when the
-  user names it.
+- Hidden tickets: tickets the user hid in the dashboard are already left out of `crew --status`,
+  `run list` and `snapshot`; `hidden` in the JSON is only their count. Do not look for them, guess them
+  or mention them. Work on one only when the user names it.
 - Tickets: `{{SIDEQUEST_DATA}} snapshot --json`: lane, status, whose turn, PRs and CI.
 - For each ticket with a worker or in progress: `{{SIDEQUEST_DATA}} questions KEY list`,
   plan.md in the ticket folder (ticked criteria and the Updates section) and

@@ -140,15 +140,16 @@ class HiddenTests(unittest.TestCase):
         self.hide("APP-2")
         self.assertEqual(hidden.keys(self.db), {"APP-2"})
 
-    def test_status_leaves_hidden_tickets_out_and_names_them(self):
+    def test_status_leaves_hidden_tickets_out_and_counts_them(self):
         cli = load_cli()
         tickets = Path(self.folder.name) / "tickets"
         for key in ("APP-1", "APP-2"):
             runs.update(tickets / key / "run.json", key, "implement", "waiting", "", AT)
         self.hide("APP-2")
-        for extra, check in (([], lambda out: ("APP-1" in out and "APP-2  implement" not in out and "Hidden: APP-2" in out)),
+        for extra, check in (([], lambda out: ("APP-1" in out and "APP-2" not in out
+                                                and "1 hidden ticket left out" in out)),
                              (["--json"], lambda out: [w["key"] for w in json.loads(out)["workers"]] == ["APP-1"]
-                              and json.loads(out)["hidden"] == ["APP-2"])):
+                              and json.loads(out)["hidden"] == 1 and "APP-2" not in out)):
             with self.subTest(extra=extra), \
                     unittest.mock.patch.object(sys, "argv", ["sidequest-crew.py", "--status", *extra]), \
                     unittest.mock.patch.object(cli, "tickets_dir", lambda: tickets), \

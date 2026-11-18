@@ -19,6 +19,7 @@ from sidequest.access import clip, describe_failure
 from sidequest.collector import DEFAULT_OUT, collect
 from sidequest.jira import client
 from sidequest.qa import attachments_dir
+from sidequest import hidden
 from sidequest.snapshots import SnapshotStore
 from sidequest.ticket_keys import is_key
 
@@ -123,7 +124,9 @@ def main():
         else:
             data = collect(args.out, args.max_age) if args.command == 'collect' else SnapshotStore(args.out).read()
         if not getattr(args, 'quiet', False):
-            print(json.dumps(data, indent=2))
+            # Agents read this output: tickets hidden in the dashboard stay out of their context.
+            shown = data if args.command == 'ticket' else hidden.filter_snapshot(data, hidden.keys())
+            print(json.dumps(shown, indent=2))
         return 1 if data.get('failures') else 0
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
         terminal, dashboard = describe_failure(exc, args.command)

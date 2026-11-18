@@ -175,13 +175,14 @@ def personal_sessions(sessions, project_session, home):
     return rows
 
 
-def layout(snapshot, worktrees, extras, root, remembered=None):
+def layout(snapshot, worktrees, extras, root, remembered=None, hidden=()):
     """The session's windows in order: extras at the start, the main checkout, then one window per
     worktree by the date the ticket was first assigned to you (a PR without a ticket: when it was
     opened; unknown dates after, by ticket number), then extras at the end.
 
     worktrees: [(path, branch)] from `git worktree list`, the main checkout first.
-    extras: workspace.windows entries {name, command?, cwd?, at? (start|end), stay?, keys?}."""
+    extras: workspace.windows entries {name, command?, cwd?, at? (start|end), stay?, keys?}.
+    hidden: ticket keys hidden in the dashboard (Space h); their worktrees get no window."""
     sources = (snapshot or {}).get('sources') or {}
     assigned = {row.get('key'): row.get('first_assigned_at') for row in (sources.get('jira') or {}).get('tickets') or []}
     opened = {row.get('branch'): row.get('created_at') for row in (sources.get('prs') or {}).get('open_prs') or []}
@@ -196,6 +197,8 @@ def layout(snapshot, worktrees, extras, root, remembered=None):
     ranked = []
     for index, (path, branch) in enumerate(worktrees[1:]):
         name = _window_name(branch, path)
+        if name in hidden or set(branch_keys(branch or '')) & set(hidden):
+            continue
         date = _moment(assigned.get(name) or (remembered or {}).get(name) or opened.get(branch))
         number = int(name.rsplit('-', 1)[1]) if branch_keys(branch or '') else 0
         rank = (0, date, number) if date else (1, 0, number) if number else (2, 0, index)

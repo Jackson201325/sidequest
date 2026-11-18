@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import config, runs
+from sidequest import config, hidden, runs
 from sidequest.qa import ticket_dir, tickets_dir
 from sidequest.ticket_keys import is_key
 
@@ -79,7 +79,8 @@ def main():
         parser.add_argument("--at", help=argparse.SUPPRESS)
         options = parser.parse_args(argv[1:])
         clock = datetime.fromisoformat(options.at) if options.at else datetime.now(timezone.utc)
-        records = runs.all_records(tickets_dir())
+        left_out = hidden.keys()
+        records = [r for r in runs.all_records(tickets_dir()) if r["key"] not in left_out]
         print(json.dumps(records, indent=2) if options.json else "\n".join(runs.table(records, clock)))
         return 0
     parser = argparse.ArgumentParser(prog="sidequest-data run", description=__doc__.split("\n")[0],

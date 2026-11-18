@@ -14,8 +14,8 @@
                                     which assumes the work is wrong and checks it before you ship
   sidequest crew --status           every worker's step and state, the ones waiting on you first, with
                                     what the dashboard shows ([shown: ...]) and any ⚠ conflict line;
-                                    tickets hidden in the dashboard (Space h) are left out and named
-  sidequest crew --status --json    the same as JSON: {"workers": [{key, record, view}], "hidden": [...]}
+                                    tickets hidden in the dashboard (Space h) are left out and counted
+  sidequest crew --status --json    the same as JSON: {"workers": [{key, record, view}], "hidden": <count>}
   sidequest crew APP-1 --after-stop the worker's Stop hook: starts the challenger only when ship-check
                                     is ready; always exits 0
 
@@ -115,9 +115,9 @@ def status_lines(records, clock, tickets, prs):
     return out or lines
 
 
-def status_json(records, tickets, prs, hidden_keys=()):
+def status_json(records, tickets, prs, hidden_count=0):
     """Workers: the raw run.json record and the shared view (None when Jira failed) for each one.
-    hidden: tickets hidden in the dashboard, left out here; the manager leaves them out everywhere."""
+    hidden: how many tickets hidden in the dashboard were left out; their keys never reach an agent."""
     result = []
     for record in records:
         facts, shown = shared_view(record, tickets, prs)
@@ -125,7 +125,7 @@ def status_json(records, tickets, prs, hidden_keys=()):
             'step': shown.shown['step'], 'state': shown.shown['state'], 'label': shown.label,
             'needs_person': shown.needs_person, 'conflict': shown.conflict, 'rework': shown.rework,
             'jira_status': facts.status, 'court': facts.court}})
-    return json.dumps({'workers': result, 'hidden': sorted(hidden_keys)}, ensure_ascii=False, indent=2)
+    return json.dumps({'workers': result, 'hidden': hidden_count}, ensure_ascii=False, indent=2)
 
 
 def rework_line(tickets, prs):
@@ -278,11 +278,12 @@ def main():
         keys = [r['key'] for r in records]
         found, prs = jira_tickets(keys), snapshot_prs(keys)
         if args.json:
-            print(status_json(records, found, prs, left_out))
+            print(status_json(records, found, prs, len(left_out)))
         else:
             lines = status_lines(records, clock, found, prs)
-            print('\n'.join(lines + ([f"Hidden: {', '.join(sorted(left_out))} (Space h in the dashboard shows them)"]
-                                     if left_out else [])))
+            count = len(left_out)
+            print('\n'.join(lines + ([f"{count} hidden ticket{'s' if count != 1 else ''} left out (lane 7 Hidden in the "
+                                      "dashboard lists them)"] if count else [])))
         return 0
     from sidequest.start import full_key
     try:
