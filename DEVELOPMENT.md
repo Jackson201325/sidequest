@@ -227,6 +227,8 @@ run list, crew --status (a count only) and chat ticket (SKIPPED) leave them out 
 The LIVE box: App.poll_live → App.read_live → WorkspaceWorkflow.capture → TmuxTerminal.capture →
 tmux.capture, every LIVE_EVERY seconds in a thread; the "live" event fills DetailViews.live. App.pager pages
 the help and P's peek.
+t and A: App.tell / App.answer → WorkspaceWorkflow.send → TmuxTerminal.send_text → tmux.send_prompt; answers are
+recorded first by run_answer (sidequest-data questions); a closed pane falls back to run_crew([KEY, --again, --message]).
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a

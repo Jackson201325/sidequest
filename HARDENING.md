@@ -877,3 +877,9 @@ escape codes stripped); TmuxTerminal.capture finds the crew pane by role; Worksp
 (text, note) and says "Live view needs tmux" for other terminals. The dashboard reads the selected worker's pane
 every 2 s in a thread of its own (no job, so no loading banner, and never in demo mode) only while the i AI tab or
 AI mode shows it. Nothing is sent to a pane. P pages the capture full screen from its end. Verification: bin/check.
+2026-11-18: Interactive AI phase 2, tell and answer. tests/test_send_to_worker.py and ticket-tui/test_tell_answer.py
+failed first. `t` pastes the person's typed line into the worker's (or challenger's) tmux pane through
+WorkspaceWorkflow.send; `A` records the answer with `sidequest-data questions ... answer --via dashboard` (the only
+writer of questions.md) and only then tells the worker. A closed pane offers, or for an answer starts,
+`sidequest crew KEY --again --message ...`; `--message` adds the words to the worker's prompt. Only text the person
+typed is sent; refresh and the LIVE reads send nothing; demo mode sends nothing. Verification: bin/check.

@@ -34,6 +34,13 @@ class WorkspaceWorkflow:
     def agent(self, key, path, prompt, focus=True):
         return self.terminal.launch(key, path, agent_argv(prompt, self.agent_command), focus=focus)
 
+    def send(self, role, text):
+        """(sent, note): the person's text pasted into a crew pane and submitted, or why it was not."""
+        sender = getattr(self.terminal, 'send_text', None)
+        if sender is None:
+            return False, 'Sending to a worker needs tmux'
+        return (True, '') if sender(role, text) else (False, 'No open worker pane · Space c starts one')
+
     def capture(self, role, lines=200):
         """(text, note): the tail of a crew pane, or None and why there is none. Read-only."""
         reader = getattr(self.terminal, 'capture', None)

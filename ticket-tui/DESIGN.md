@@ -211,3 +211,5 @@ symbol, and the tickets title says "✦ N need you" with the AI mode rule; hidde
 Step 7 is done: a working worker on a ticket Jira calls done shows "Jira is done; the worker still runs".
 2026-11-18: The i AI tab has a LIVE box: the selected worker's tmux pane, read every 2 s while it is on screen;
 P pages it full screen (read-only). See ../specs/interactive-ai.md (phase 1 of 5).
+2026-11-18: t tells the selected ticket's worker a typed line (pasted into its pane); A answers an open question
+(recorded first, then sent). A closed pane starts the worker with the words. Phase 2 of 5.

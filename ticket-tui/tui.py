@@ -91,6 +91,21 @@ def run_archive(key):
     return (lines[-1] if lines else 'sidequest-data run exited with status ' + str(done.returncode))[:200]
 
 
+def run_answer(key, qid, text):
+    """Record an answer through `sidequest-data questions`, the only writer of questions.md; '' when done."""
+    try:
+        done = subprocess.run([sys.executable, '-B', str(DATA_CLI), 'questions', key, 'answer', qid, text,
+                               '--by', config.get('identity', 'display_name', 'You'), '--via', 'dashboard'],
+                              capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL,
+                              env=dict(os.environ, SIDEQUEST_TICKETS_DIR=str(PLANS)))
+    except subprocess.TimeoutExpired:
+        return 'sidequest-data questions timed out'
+    if done.returncode == 0:
+        return ''
+    lines = [line.strip() for line in (done.stdout + done.stderr).splitlines() if line.strip()]
+    return (lines[-1] if lines else 'sidequest-data questions exited with status ' + str(done.returncode))[:200]
+
+
 def run_meeting(args):
     """Run `sidequest meeting` inside tmux: it opens or selects the meeting pane and returns at once."""
     try:
@@ -1328,7 +1343,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  i AI (crew pipeline, LIVE pane, SYNC; P peeks)   s Work log   f Flow   u Standup (y copies it)",
+                 "  i AI (pipeline, LIVE pane, SYNC; t tell, A answer, P peek)   s Work log   f Flow   u Standup (y copies it)",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1391,15 +1406,99 @@ class App:
         self.pager(live[0].splitlines(), headings=False, bottom=True,
                    title=f"{ticket.key} · LIVE, read-only (w opens the pane)")
 
+    @staticmethod
+    def worker_role(key, record):
+        """The crew pane that runs the record's step: the challenger at challenge, else the worker."""
+        return ("crew-challenger:" if record["step"] == "challenge" else "crew-worker:") + key
+
     def live_target(self):
         """(key, pane role) to read while a worker's LIVE box is on screen, else None."""
         ticket = self.selected()
         if self.demo or not ticket or not (self.view == "AI" or self.detail_tab == "AI"):
             return None
         record = self.views.run_record(ticket.key, PLANS)
-        if not record:
+        return (ticket.key, self.worker_role(ticket.key, record)) if record else None
+
+    def crew_record(self, ticket):
+        """The ticket's worker record for t and A, or None after saying why nothing can be sent."""
+        if self.demo:
+            self.message = "Demo: sending to crew workers is disabled"
             return None
-        return ticket.key, ("crew-challenger:" if record["step"] == "challenge" else "crew-worker:") + ticket.key
+        record = self.views.run_record(ticket.key, PLANS)
+        if not record:
+            self.message = f"No crew worker for {ticket.key}; Space c starts one"
+        return record
+
+    def pane_closed(self, key, note):
+        """Remember a closed pane, so the LIVE box says so and the next t offers to start the worker."""
+        self.events.put(("live", (key, None, note, time.time())))
+
+    def tell(self, ticket):
+        """t: type a line and paste it into the worker's pane; with the pane closed, offer to start the
+        worker with it. Only the person's own words are sent."""
+        record = self.crew_record(ticket)
+        if not record:
+            return
+        text = (self.prompt(f"Tell {ticket.key}'s worker: ") or "").strip()
+        if not text:
+            self.message = "Nothing sent"
+            return
+        key, live = ticket.key, self.views.live.get(ticket.key)
+        if live and live[0] is None and live[1].startswith("No open worker pane"):
+            if self.choose(f"NO OPEN WORKER PANE FOR {key}", ["Start the worker with this message", "Cancel"],
+                           "Runs sidequest crew --again with your words · Enter · Esc cancel") != 0:
+                self.message = "Nothing sent"
+                return
+            self.background("crew", "Starting crew worker for " + key,
+                            lambda: run_crew([key, "--again", "--message", text]))
+            return
+        role, factory = self.worker_role(key, record), self.workflow_factory
+
+        def task():
+            sent, note = factory().send(role, text)
+            if sent:
+                return f"Sent to {key}'s {role.split(':')[0][5:]}"
+            self.pane_closed(key, note)
+            return f"{note}; press t again to start the worker with your message"
+        self.background("tell", "Sending to " + key, task)
+
+    def answer(self, ticket):
+        """A: answer an open question. sidequest-data questions records it, then the worker is told; a closed
+        pane starts the worker with the answer."""
+        record = self.crew_record(ticket)
+        if not record:
+            return
+        items = [q for q in self.views.question_items(ticket, PLANS)[2] if q["status"] != "answered"]
+        if not items:
+            self.message = f"No open questions for {ticket.key}"
+            return
+        index = 0
+        if len(items) > 1:
+            index = self.choose(f"ANSWER A QUESTION FOR {ticket.key}",
+                                [f"{q['id']}  {q['text']}" for q in items] + ["Cancel"], "j/k · Enter answer · Esc cancel")
+            if index is None or index >= len(items):
+                self.message = "Nothing answered"
+                return
+        qid = items[index]["id"]
+        text = (self.prompt(f"Answer {qid}: ") or "").strip()
+        if not text:
+            self.message = "Nothing answered"
+            return
+        key, role, factory = ticket.key, self.worker_role(ticket.key, record), self.workflow_factory
+        words = f"{qid} is answered and already recorded: {text}. Continue from where you stopped."
+
+        def task():
+            error = run_answer(key, qid, text)
+            if error:
+                return error
+            sent, note = factory().send(role, words)
+            if sent:
+                return f"Answered {qid} and told {key}'s worker"
+            self.pane_closed(key, note)
+            if note.startswith("No open worker pane"):
+                return f"Answered {qid}; " + run_crew([key, "--again", "--message", words])
+            return f"Answered {qid} (recorded); {note}"
+        self.background("answer", f"Answering {qid} for {key}", task)
 
     def read_live(self, key, role):
         try:
@@ -1559,6 +1658,8 @@ class App:
                     self.jump(ticket)
             elif key == "P":
                 self.peek()
+            elif key in ("t", "A") and self.selected():
+                (self.tell if key == "t" else self.answer)(self.selected())
             elif key == "y" and self.detail_tab == "Standup":
                 self.copy_standup()
             elif key in TAB_KEYS and self.view != "AI":

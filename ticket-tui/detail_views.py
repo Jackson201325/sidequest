@@ -344,7 +344,7 @@ class DetailViews:
         rows += self.live_rows(ticket.key)
         rows += [Row(""), Row("SYNC", "heading")] + plain(*self.sync_lines(ticket, record, shown, clock))
         rows += plain("", questions_line,
-                      "Answer the worker in its window (w); P peeks at its pane.  Restart it: sidequest crew " + ticket.key + " --again",
+                      "t tells the worker, A answers a question, P peeks at its pane, w opens it.  Restart it: sidequest crew " + ticket.key + " --again",
                       "Ask the manager about every ticket: sidequest crew")
         rows += [Row(""), Row("HISTORY", "heading")]
         for entry in reversed(record.get("history") or []):

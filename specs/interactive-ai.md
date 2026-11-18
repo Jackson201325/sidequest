@@ -1,6 +1,6 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
-Status: agreed (2026-11-18). Phase 1 is implemented; phases 2-5 are not. Builds on specs/state-sync.md
+Status: agreed (2026-11-18). Phases 1-2 are implemented; phases 3-5 are not. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -39,16 +39,16 @@ and sending to it from the dashboard.
  Jira    In Dev (Build, your turn)
  Worker  qa-local · waiting on you · 12m
  Shown   qa-local · waiting on you
- r reply  a answer  i type into the worker  P peek  w open pane  Space c restart  Space x archive
+ t tell  A answer  i type into the worker  P peek  w open pane  Space c restart  Space x archive
 ```
 
 - **LIVE**: the last lines of the worker's pane (`tmux capture-pane -p`, read-only), refreshed about
   every 2 s in a background job while the tab is on screen. No pane: "No open worker pane · Space c starts
   one". Herdr or no multiplexer: "Live view needs tmux".
-- **`r` reply**: a prompt line opens at the bottom. Enter pastes the text into the worker's pane and
+- **`t` tell** (`r` is refresh): a prompt line opens at the bottom. Enter pastes the text into the worker's pane and
   submits it (`tmux.send_prompt`). With no open pane, the box offers "Start the worker with this
   message" (`sidequest crew KEY --again`, the message added to the prompt).
-- **`a` answer**: answers the selected open question (a chooser when there are several): it records it
+- **`A` answer** (Shift-a; `a` is Activity): answers the selected open question (a chooser when there are several): it records it
   with `sidequest-data questions KEY answer Qn "<text>" --by <identity> --via dashboard`, then sends
   "Q2 is answered: <text>. Continue." to the pane (or restarts the worker when the pane is gone).
 - **`i` input mode**: every key goes to the worker's pane (`tmux send-keys`), so the person can approve
@@ -74,7 +74,7 @@ and sending to it from the dashboard.
 ┃ Q2: Which copy should the empty state use?                                                 ┃
 ┃ >                                                                                          ┃
 ┃ › reply to APP-12: _                                                                       ┃
-┗ r reply  a answer  i input  P peek  Enter jump  Space c start  m ask the manager  A activity  v pipeline ┛
+┗ t tell  A answer  i input  P peek  Enter jump  Space c start  m ask the manager  L activity  v pipeline ┛
 ```
 
 - **Groups** in attention order, from `View`: NEEDS YOU (`needs_person`, ⚠ first), WORKING (working,
@@ -85,7 +85,7 @@ and sending to it from the dashboard.
   too), so the person can go down the NEEDS YOU list and answer each worker without leaving.
 - **`m` ask the manager**: the reply line goes to the manager's pane (`crew-manager`), or opens it
   with `sidequest crew --continue` and the message.
-- **`A` activity**: the bottom panel shows one feed of every worker's run.json history, newest first
+- **`L` activity log**: the bottom panel shows one feed of every worker's run.json history, newest first
   (`10:05 APP-12 qa-local → waiting · Q2: Which copy?`), the manager's timeline of the crew.
 - **`Enter`** jumps to the worker's pane (today's `w`).
 - Hidden tickets never appear (lane_rows), as everywhere.
@@ -110,7 +110,12 @@ and sending to it from the dashboard.
    reads the selected worker's pane (`crew-worker:KEY`, `crew-challenger:KEY` at challenge) every 2 s in
    its own thread while the AI tab or AI mode shows it; the LIVE box shows the last 12 lines and `P`
    pages the last 200 from the bottom. Demo mode reads nothing.
-2. `r` reply and `a` answer, with the prompt line and the restart fallback.
+2. `t` tell and `A` answer, with the prompt line and the restart fallback.
+   Done 2026-11-18: `TmuxTerminal.send_text` and `WorkspaceWorkflow.send` paste into the role pane
+   (`tmux.send_prompt`); `sidequest crew --message` adds the person's words to the prompt. `t` offers
+   "Start the worker with this message" when the LIVE box knows the pane is closed; a failed send marks
+   it closed. `A` records with `sidequest-data questions KEY answer ... --via dashboard` first, then sends
+   "Qn is answered and already recorded: ..." or starts the worker with it. Both work in every lane.
 3. `i` input mode with `Ctrl-]` to leave, and the `y`/`n` dialog shortcuts.
 4. AI mode console: groups, compact rows with `v`, the bottom LIVE panel, `m` and `A`.
 5. Later, if wanted: `D` diff peek (the worktree's `git diff --stat` and files, read-only).
