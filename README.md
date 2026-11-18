@@ -787,7 +787,13 @@ Opus): it assumes the worker's work is wrong until it proves each claim against 
 the tests, fixes in-scope defects with a failing test first, writes challenge.md in the ticket folder and
 reports "N wrong, M fixed, K open". Ship after it. With an open PR, Space `c` starts the last step,
 qa-review: the worker runs qa-review-app on the PR's review app and presents the evidence; it never
-updates the PR screenshots. Workers never
+updates the PR screenshots. A defect from qa-review or the challenger sends the worker back to implement,
+then ship-check (note "Rework: ...") and the challenger again; qa-review runs again after you ship the fix.
+A finished qa-review is not run again when only the base branch moved (for example a merge from main), or
+when the change since then is only tests, docs, comments or formatting; the worker notes "Skipped: <why>".
+Workers always go on to the next step and never ask what to do next. The manager starts each next step
+itself (a stopped worker, a missing challenger, qa-review after you ship) and asks you only for a question,
+a permission, a decision outside the plan, a failure or shipping. Workers never
 commit, push, open PRs, post or change Jira; they skip the start workflow's Jira move
 too. You ship with sidequest-ship. Answer a worker in its window, or ask the manager.
 

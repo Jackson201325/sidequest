@@ -100,6 +100,30 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn("Q1: Staging data?", prompt)
         self.assertIn(DATA + " review-app DEMO-9 --json", prompt.split("Continue from")[0].split("already has a run")[1])
 
+    def test_the_worker_always_goes_on_to_the_next_step_on_the_list(self):
+        for record in (None, {"step": "implement", "state": "waiting", "note": ""}):
+            prompt = crew.worker_prompt("DEMO-9", record, DATA)
+            self.assertIn("start → implement → qa-local → ship-check → challenge → qa-review", prompt)
+            self.assertIn("Never stop to ask what to do next", prompt)
+
+    def test_a_qa_review_defect_goes_back_through_implement_to_the_challenger(self):
+        prompt = crew.worker_prompt("DEMO-9", None, DATA)
+        rework = prompt[prompt.index("7. rework"):prompt.index("Stop and wait for the person")]
+        self.assertIn(DATA + " run DEMO-9 set implement working", rework)
+        self.assertIn("failed before the fix", rework)
+        self.assertIn("set ship-check ready --note \"Rework:", rework)
+        self.assertLess(rework.index("implement working"), rework.index("ship-check ready"))
+        self.assertIn("challenger", rework)
+
+    def test_qa_review_runs_again_only_when_the_change_can_alter_what_qa_sees(self):
+        prompt = crew.worker_prompt("DEMO-9", None, DATA)
+        qa = prompt[prompt.index("6. qa-review"):prompt.index("7. rework")]
+        self.assertIn(DATA + " run DEMO-9 ran qa-review", qa)
+        for case in ("only tests", "docs or comments", "formatting"):
+            self.assertIn(case, qa)
+        self.assertIn("set qa-review ready --note \"Skipped:", qa)
+        self.assertIn("When unsure, run it", qa)
+
     def test_workers_skip_a_step_that_already_finished_on_the_same_code(self):
         prompt = crew.worker_prompt("DEMO-9", None, DATA)
         self.assertIn(DATA + " run DEMO-9 ran <step>", prompt)
@@ -281,6 +305,18 @@ class AfterStopTests(unittest.TestCase):
             self.assertEqual(self.run_main(state), (0, []), state)
         code, calls = self.run_main(("ship-check", "ready"))
         self.assertEqual((code, calls[0][0], calls[0][1]["again"] if "again" in calls[0][1] else None), (0, ["DEMO-1"], None))
+
+
+class ManagerInstructionTests(unittest.TestCase):
+    def test_the_manager_moves_every_pipeline_on_and_waits_only_when_it_needs_the_person(self):
+        prompt = crew.manager_prompt(DATA, "/opt/sidequest/bin/sidequest")
+        self.assertNotIn("Then wait for my questions", prompt)
+        self.assertIn("finish its whole pipeline", prompt)
+        skill = (ROOT / "agents" / "skills" / "sidequest-manage" / "SKILL.md").read_text()
+        self.assertNotIn("Act only when the user asks", skill)
+        self.assertIn("## 3. Keep every pipeline moving", skill)
+        self.assertIn("crew KEY --again", skill.split("## 3.")[1].split("## 4.")[0])
+        self.assertIn("Never ask the user what to do next", skill)
 
 
 class ManagerPaneTests(unittest.TestCase):
