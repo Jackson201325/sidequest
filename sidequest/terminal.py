@@ -72,6 +72,11 @@ class TmuxTerminal:
     def start_window(self, key, path):
         return LaunchResult(message=tmux.start_window(self.run, key, path, True, self.session))
 
+    def capture(self, role, lines=200):
+        """The tail of the pane tagged role, or None when no such pane is open. Read-only."""
+        pane = tmux.role_pane(self.run, self.session, role)
+        return tmux.capture(self.run, pane, lines) if pane else None
+
 
 def run_command(args, timeout=45, env=None):
     result = subprocess.run(args, text=True, capture_output=True, timeout=timeout, env=env)

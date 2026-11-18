@@ -49,6 +49,8 @@ TABS = [("a", "Activity", "Activity"), ("i", "AI", "AI"), ("p", "Plan", "Plan"),
 TAB_KEYS = {key: name for key, _, name in TABS}
 # Optional per-ticket plans stay outside this source tree.
 PLANS = qa.tickets_dir()
+# The LIVE box reads the worker's pane this often (seconds), keeping this many lines for P.
+LIVE_EVERY, LIVE_LINES = 2.0, 200
 # Bottom bar. On narrow terminals descriptions shorten first, then MOVE is dropped, then DO.
 # (key, description, short description used when the terminal is narrow)
 FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-7", "lane", ""), ("/", "search", "search")]),
@@ -267,6 +269,7 @@ class App:
         self.refresh_status = ""
         self.refresh_started = 0
         self.jobs = {}
+        self.live_busy, self.live_at = False, 0.0
         self.again = {}  # automatic reloads asked for while their job ran
         self.crew_skipped = {}
         self.foreground_target = None
@@ -803,6 +806,9 @@ class App:
                 self.notify(data)
             elif name == "branch_state":
                 self.views.branch_states = data
+            elif name == "live":
+                self.live_busy = False
+                self.views.live[data[0]] = data[1:]
             elif name == "job_done":
                 self.jobs.pop(data, None)
                 if data in self.again:
@@ -966,7 +972,8 @@ class App:
                 selected.key if selected else None, tuple(self.jobs), tuple(evidence.refresh_errors),
                 evidence.environment_error, self.standup_time, int(time.time() // 60), self.views.frame,
                 self.views.run_version(self.views.run_paths(PLANS) if self.view == "AI" else
-                                       [PLANS / selected.key / "run.json"] if selected else []))
+                                       [PLANS / selected.key / "run.json"] if selected else []),
+                self.views.live.get(selected.key) if selected else None)
 
     def cached_viewport(self):
         """The viewport for the current state, reused while view_key() is unchanged."""
@@ -1321,7 +1328,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  i AI (crew pipeline + SYNC: Jira, worker, shown)   s Work log   f Flow   u Standup (y copies it)",
+                 "  i AI (crew pipeline, LIVE pane, SYNC; P peeks)   s Work log   f Flow   u Standup (y copies it)",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1345,7 +1352,12 @@ class App:
                  "Agent command: workspace.agent_command (default claude; configure your preferred CLI).",
                  "Terminal: workspace.terminal or SIDEQUEST_TERMINAL (auto, shell, tmux, herdr).",
 ]
-        top = 0
+        self.pager(lines)
+
+    def pager(self, lines, headings=True, bottom=False, title=""):
+        """Full-screen read-only lines: j/k and Ctrl-d/u scroll, any other key returns. headings: style
+        upper-case lines; bottom: open at the end (a live pane's newest lines); title leads the bottom bar."""
+        top = len(lines) if bottom else 0
         while True:
             height, _ = self.screen.getmaxyx()
             page = max(1, height - 2)
@@ -1353,10 +1365,12 @@ class App:
             top = max(0, min(top, len(lines) - page))
             self.screen.erase()
             for y, line in enumerate(lines[top:top + page]):
-                heading = line and not line.startswith(" ") and line.isupper() or line.startswith(("VIEWS", "OPEN"))
+                heading = headings and (line and not line.startswith(" ") and line.isupper()
+                                        or line.startswith(("VIEWS", "OPEN")))
                 self.put(y, 1, line, (curses.A_BOLD | self.style("accent")) if heading or top + y == 0 else 0)
-            self.put(height - 1, 1, "Press any key to return." if fits else "j/k or Ctrl-d/u scroll · any other key returns"
-                     + ("  ·  more ↓" if top + page < len(lines) else ""), curses.A_DIM)
+            self.put(height - 1, 1, (title + " · " if title else "")
+                     + ("Press any key to return." if fits else "j/k or Ctrl-d/u scroll · any other key returns"
+                        + ("  ·  more ↓" if top + page < len(lines) else "")), curses.A_DIM)
             self.screen.refresh()
             key = self.blocking(self.screen.get_wch)
             if key == curses.KEY_RESIZE:
@@ -1366,6 +1380,49 @@ class App:
             if step is None or fits:
                 return
             top += step
+
+    def peek(self):
+        """P: the selected worker's last live capture, full screen and read-only."""
+        ticket = self.selected()
+        live = self.views.live.get(ticket.key) if ticket else None
+        if not live or live[0] is None:
+            self.message = live[1] if live else "No live view yet; open the i AI tab first"
+            return
+        self.pager(live[0].splitlines(), headings=False, bottom=True,
+                   title=f"{ticket.key} · LIVE, read-only (w opens the pane)")
+
+    def live_target(self):
+        """(key, pane role) to read while a worker's LIVE box is on screen, else None."""
+        ticket = self.selected()
+        if self.demo or not ticket or not (self.view == "AI" or self.detail_tab == "AI"):
+            return None
+        record = self.views.run_record(ticket.key, PLANS)
+        if not record:
+            return None
+        return ticket.key, ("crew-challenger:" if record["step"] == "challenge" else "crew-worker:") + ticket.key
+
+    def read_live(self, key, role):
+        try:
+            text, note = self.workflow_factory().capture(role, LIVE_LINES)
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as exc:
+            text, note = None, str(exc)
+        return key, text, note, time.time()
+
+    def poll_live(self):
+        """Read the LIVE pane in its own thread every LIVE_EVERY seconds; never a job, so no loading banner."""
+        target = self.live_target()
+        if not target or self.live_busy or time.monotonic() - self.live_at < LIVE_EVERY:
+            return
+        self.live_busy, self.live_at = True, time.monotonic()
+
+        def worker():
+            payload = (target[0], None, "Live view failed", time.time())
+            try:
+                payload = self.read_live(*target)
+            finally:
+                self.events.put(("live", payload))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def loop(self, screen):
         self.screen = screen
@@ -1382,6 +1439,7 @@ class App:
         last_spinner = -1
         while True:
             self.drain()
+            self.poll_live()
             if time.monotonic() - last_ranked >= 60:
                 self.rebuild()
                 last_ranked = time.monotonic()
@@ -1499,6 +1557,8 @@ class App:
                 ticket = self.selected()
                 if ticket:
                     self.jump(ticket)
+            elif key == "P":
+                self.peek()
             elif key == "y" and self.detail_tab == "Standup":
                 self.copy_standup()
             elif key in TAB_KEYS and self.view != "AI":
