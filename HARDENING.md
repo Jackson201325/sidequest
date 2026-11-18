@@ -895,3 +895,8 @@ tests turn folding off; the lane count still counts every row). Rows are compact
 details show the live pane first; L swaps them for every worker's history (hidden tickets left out). Enter jumps
 to the worker. m sends a typed line to the manager's pane, or runs `sidequest crew --continue|--new --message`
 (crew.manager_argv message). Verification: bin/check.
+2026-11-18: Interactive AI phase 5, the diff peek. ticket-tui/test_diff_peek.py failed first. D reads the selected
+ticket worktree's change since the merge-base with workspace.base_ref (committed, uncommitted and untracked) in a
+background job with GIT_OPTIONAL_LOCKS=0, so git diff never refreshes the index; the test checks that the index,
+status and HEAD are unchanged. It never fetches. The pager opens from the loop after the job; long diffs are cut
+at 4000 lines with a note. Verification: bin/check.

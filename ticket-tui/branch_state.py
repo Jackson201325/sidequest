@@ -71,6 +71,34 @@ def branch_state(path, key, base=None):
             "conflict": conflict, "base": base, "fetched_at": fetched_at(path)}
 
 
+def diff_lines(path, base=None, limit=4000):
+    """The worktree's whole change since its merge-base with base, committed and uncommitted, then the
+    untracked files: read-only (GIT_OPTIONAL_LOCKS=0 keeps git diff from refreshing the index)."""
+    base = base or config.base_ref()
+    if not Path(path).is_dir():
+        return ["No diff: the worktree folder was not found"]
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")
+
+    def git(*args):
+        done = subprocess.run(["git", *args], cwd=path, capture_output=True, text=True, timeout=30, env=env)
+        return done.returncode, done.stdout
+
+    try:
+        code, merge_base = git("merge-base", "HEAD", base)
+        since = merge_base.strip() if code == 0 and merge_base.strip() else base
+        _, stat = git("diff", "--no-color", "--no-ext-diff", "--stat", since)
+        _, untracked = git("ls-files", "--others", "--exclude-standard")
+        _, patch = git("diff", "--no-color", "--no-ext-diff", since)
+    except (OSError, subprocess.SubprocessError):
+        return ["No diff: git failed"]
+    lines = [f"Changes since {base} (merge-base {since[:8]}), committed and uncommitted"] + stat.splitlines()
+    if untracked.strip():
+        lines += ["", "Untracked:"] + ["  " + name for name in untracked.splitlines()]
+    lines += [""] + patch.splitlines()
+    return lines[:limit] + [f"… cut at {limit} lines; run git diff {since[:8]} in the worktree for the rest"] \
+        if len(lines) > limit else lines
+
+
 def collect(worktrees):
     """{key: state} for {key: path}. Runs in a background thread."""
     return {key: branch_state(path, key) for key, path in worktrees.items() if path}

@@ -110,6 +110,13 @@ def pane_key(key):
     return None
 
 
+def diff_style(line):
+    """The style of a diff line in the D pager: added, removed, hunk header, or None."""
+    if line.startswith(("+++", "---")):
+        return None
+    return "accent" if line.startswith("@@") else {"+": "Waiting", "-": "Needs me"}.get(line[:1])
+
+
 def run_answer(key, qid, text):
     """Record an answer through `sidequest-data questions`, the only writer of questions.md; '' when done."""
     try:
@@ -305,6 +312,7 @@ class App:
         self.jobs = {}
         self.live_busy, self.live_at = False, 0.0
         self.ai_fold, self.ai_compact, self.ai_activity = True, True, False   # AI mode: z, v, L
+        self.pending_page = None
         self.again = {}  # automatic reloads asked for while their job ran
         self.crew_skipped = {}
         self.foreground_target = None
@@ -916,6 +924,8 @@ class App:
                 self.notify(data)
             elif name == "branch_state":
                 self.views.branch_states = data
+            elif name == "diff":
+                self.pending_page = data
             elif name == "live":
                 self.live_busy = False
                 self.views.live[data[0]] = data[1:]
@@ -1446,7 +1456,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  i AI: LIVE pane (i again types in, Ctrl-] out; y/n dialog; t tell; A answer; P peek)   s Work log  f Flow  u Standup",
+                 "  i AI: LIVE pane (i again types in, Ctrl-] out; y/n dialog; t tell; A answer; P peek; D diff)   s Work log  f Flow  u Standup",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1472,7 +1482,7 @@ class App:
 ]
         self.pager(lines)
 
-    def pager(self, lines, headings=True, bottom=False, title=""):
+    def pager(self, lines, headings=True, bottom=False, title="", styler=None):
         """Full-screen read-only lines: j/k and Ctrl-d/u scroll, any other key returns. headings: style
         upper-case lines; bottom: open at the end (a live pane's newest lines); title leads the bottom bar."""
         top = len(lines) if bottom else 0
@@ -1485,7 +1495,8 @@ class App:
             for y, line in enumerate(lines[top:top + page]):
                 heading = headings and (line and not line.startswith(" ") and line.isupper()
                                         or line.startswith(("VIEWS", "OPEN")))
-                self.put(y, 1, line, (curses.A_BOLD | self.style("accent")) if heading or top + y == 0 else 0)
+                styled = self.style(styler(line)) if styler and styler(line) else 0
+                self.put(y, 1, line, (curses.A_BOLD | self.style("accent")) if heading or top + y == 0 else styled)
             self.put(height - 1, 1, (title + " · " if title else "")
                      + ("Press any key to return." if fits else "j/k or Ctrl-d/u scroll · any other key returns"
                         + ("  ·  more ↓" if top + page < len(lines) else "")), curses.A_DIM)
@@ -1498,6 +1509,22 @@ class App:
             if step is None or fits:
                 return
             top += step
+
+    def show_diff(self, ticket):
+        """D: the ticket worktree's whole change, read in a background job, then paged (read-only)."""
+        if not ticket.worktree:
+            self.message = f"No worktree for {ticket.key}; Space n creates one"
+            return
+        key, path, base = ticket.key, ticket.worktree, config.base_ref()
+        self.background("diff", "Reading the diff for " + key, lambda: (key, branch_state.diff_lines(path, base)), "diff")
+
+    def show_pending_page(self):
+        """Open a page a background job prepared (the D diff); the loop calls it after drain()."""
+        page, self.pending_page = self.pending_page, None
+        if page:
+            key, lines = page
+            self.pager(lines, headings=False, title=f"{key} · DIFF, read-only", styler=diff_style)
+            self.dirty = True
 
     def peek(self):
         """P: the selected worker's last live capture, full screen and read-only."""
@@ -1706,6 +1733,8 @@ class App:
         while True:
             self.drain()
             self.poll_live()
+            if self.pending_page:
+                self.show_pending_page()
             if time.monotonic() - last_ranked >= 60:
                 self.rebuild()
                 last_ranked = time.monotonic()
@@ -1829,6 +1858,8 @@ class App:
                     self.jump(ticket)
             elif key == "P":
                 self.peek()
+            elif key == "D" and self.selected():
+                self.show_diff(self.selected())
             elif key == "i" and self.ai_shown() and self.selected():
                 self.input_mode(self.selected())
             elif key in ("y", "n") and self.ai_shown() and self.selected():

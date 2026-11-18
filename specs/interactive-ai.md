@@ -1,6 +1,6 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
-Status: agreed (2026-11-18). Phases 1-4 are implemented; phase 5 is not. Builds on specs/state-sync.md
+Status: agreed (2026-11-18). Phases 1-5 are implemented. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -128,7 +128,11 @@ and sending to it from the dashboard.
    pipeline_row/pipeline_header take `compact`. AI mode's details are `agent_rows(live_first=True)`
    (20 LIVE lines first); `L` shows `crew_activity_rows`, hidden tickets left out. `Enter` jumps;
    `m` sends to the manager's pane (role `crew`) or runs `sidequest crew --continue|--new --message`.
-5. Later, if wanted: `D` diff peek (the worktree's `git diff --stat` and files, read-only).
+5. `D` diff peek (the worktree's `git diff --stat` and files, read-only).
+   Done 2026-11-18: `branch_state.diff_lines` runs `git merge-base`, `git diff --stat`, `git ls-files
+   --others` and `git diff` with GIT_OPTIONAL_LOCKS=0 in a background job (never a fetch, no index
+   write; cut at 4000 lines); `D` pages it with + and − coloured, in every lane. Review comments sent
+   back to the worker (as in Agent Manager) are not built; `t` covers them for now.
 
 ## Decisions (2026-11-18)
 
