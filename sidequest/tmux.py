@@ -1,6 +1,5 @@
 """tmux operations on already-selected checkouts; no Git or UI imports."""
 import os
-import re
 import shlex
 import subprocess
 import sys
@@ -109,16 +108,6 @@ def focus_pane(run, pane):
     """Show pane: its window, then the pane itself (tmux un-zooms a window zoomed on another pane)."""
     run(['tmux', 'select-window', '-t', pane], timeout=5)
     run(['tmux', 'select-pane', '-t', pane], timeout=5)
-
-
-def capture(run, pane, lines=200):
-    """The last lines of pane as plain text (read-only): no escape codes, no trailing blank lines."""
-    out = run(['tmux', 'capture-pane', '-p', '-J', '-t', pane, '-S', f'-{lines}'], timeout=5)
-    clean = [re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', re.sub(r'\x1b\[[0-9;?]*[ -/]*[@-~]', '', line)).rstrip()
-             for line in out.splitlines()]
-    while clean and not clean[-1]:
-        clean.pop()
-    return '\n'.join(clean)
 
 
 def send_prompt(run, pane, text, pause=0.5):

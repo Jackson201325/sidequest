@@ -1,4 +1,4 @@
-"""The dashboard only shows crew workers (LIVE, P, D) and goes to their pane with w; it never sends to them."""
+"""The dashboard never sends anything to a crew worker or the manager; w goes to the worker's pane."""
 import importlib.util
 import inspect
 from pathlib import Path
@@ -14,8 +14,6 @@ from sidequest import crew, runs, tmux
 from sidequest.application import WorkspaceWorkflow
 from sidequest.terminal import TmuxTerminal
 import tui
-
-DIALOG = "Do you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again\n  3. No, and tell Claude what to do differently"
 
 
 class Flow:
@@ -43,7 +41,6 @@ class NoSendTests(unittest.TestCase):
 
     def test_no_key_sends_anything_to_a_worker_or_the_manager(self):
         self.app.press("i")
-        self.app.views.live[self.ticket.key] = (DIALOG, "tierrewards:6 X · pane %1", 0.0)
         with patch.object(tui.App, "prompt", side_effect=AssertionError("asked for text to send")), \
                 patch.object(tui.App, "choose", side_effect=AssertionError("offered to send")):
             for key in ("i", "t", "A", "y", "n"):
@@ -52,14 +49,6 @@ class NoSendTests(unittest.TestCase):
             self.app.press("m")
         self.assertEqual(self.app.jobs, {})
         self.assertEqual(self.app.detail_tab, "AI")
-
-    def test_the_live_box_offers_no_dialog_keys(self):
-        self.app.press("i")
-        self.app.views.live[self.ticket.key] = (DIALOG, "tierrewards:6 X · pane %1", 0.0)
-        text = "\n".join(self.app.details(self.ticket))
-        self.assertIn("LIVE · tierrewards:6 X · pane %1", text)
-        self.assertNotIn("Permission asked", text)
-        self.assertNotIn("t tells", text)
 
     def test_the_send_code_is_gone(self):
         for owner, names in ((tui.App, ("tell", "answer", "dialog_key", "ask_manager", "crew_record", "pane_closed")),

@@ -34,16 +34,6 @@ class WorkspaceWorkflow:
     def agent(self, key, path, prompt, focus=True):
         return self.terminal.launch(key, path, agent_argv(prompt, self.agent_command), focus=focus)
 
-    def capture(self, role, lines=200):
-        """(text, note): the tail of a crew pane, or None and why there is none. Read-only."""
-        reader = getattr(self.terminal, 'capture', None)
-        if reader is None:
-            return None, 'Live view needs tmux'
-        text = reader(role, lines)
-        if text is None:
-            return None, 'No open worker pane · Space c starts one'
-        return text, getattr(self.terminal, 'place', lambda _: '')(role) or ''
-
     def focus(self, role):
         """Go to a crew pane (LaunchResult), or None when the terminal has no such pane."""
         mover = getattr(self.terminal, 'focus', None)

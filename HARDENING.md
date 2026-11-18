@@ -913,3 +913,8 @@ LIVE heading and P, and in the AI tab or AI mode w and Enter select that pane (s
 WorkspaceWorkflow.send/send_key, TmuxTerminal.send_text/send_key, tmux.send_keys, crew.permission_keys, run_answer
 and `sidequest crew --message`. The dashboard only reads a worker pane (LIVE, P) and selects it (w, Enter); a test
 makes every former key reach no workflow. Verification: bin/check.
+2026-11-18: Removed the live preview. ticket-tui/test_no_live.py failed first. The LIVE box, its 2-second pane reads
+(App.poll_live/read_live/live_target), P peek and capture in tmux, TmuxTerminal and WorkspaceWorkflow are gone; the
+dashboard no longer reads worker panes at all. A dead-code sweep also removed App.ai_record/ai_rank,
+reconcile.shown_record, layout's unused re-exports, the pager's bottom option and tmux's re import. w and Enter
+still select the worker's pane (role_place, focus). Verification: bin/check.

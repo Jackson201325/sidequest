@@ -1,4 +1,4 @@
-"""The LIVE view names the pane it reads, and the AI views jump to that same pane."""
+"""The AI views name the crew worker's pane and jump to it."""
 import sys
 import unittest
 from pathlib import Path
@@ -13,14 +13,14 @@ PANES = "%5\t0\t\t6\tTRD-725\n%24\t0\tcrew-worker:TRD-725\t6\tTRD-725\n"
 
 
 class FakeTmux:
-    def __init__(self, panes=PANES, screen="worker screen\n"):
-        self.calls, self.panes, self.screen = [], panes, screen
+    def __init__(self, panes=PANES):
+        self.calls, self.panes = [], panes
 
     def __call__(self, args, timeout=45):
         self.calls.append(args)
         if args[1] == "list-panes":
             return self.panes
-        return self.screen if args[1] == "capture-pane" else ""
+        return ""
 
 
 class PlaceTests(unittest.TestCase):
@@ -28,11 +28,6 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(tmux.role_place(FakeTmux(), "tierrewards", "crew-worker:TRD-725"),
                          "tierrewards:6 TRD-725 · pane %24")
         self.assertIsNone(tmux.role_place(FakeTmux(""), "tierrewards", "crew-worker:TRD-725"))
-
-    def test_capture_returns_the_place_with_the_text(self):
-        flow = WorkspaceWorkflow(None, TmuxTerminal(FakeTmux(), "tierrewards", "/bin/sh"))
-        self.assertEqual(flow.capture("crew-worker:TRD-725"), ("worker screen", "tierrewards:6 TRD-725 · pane %24"))
-
 
 class FocusTests(unittest.TestCase):
     def test_focus_selects_the_window_and_the_worker_pane(self):

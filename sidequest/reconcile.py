@@ -29,11 +29,6 @@ def crew_label(ticket, record):
     return handed_off(ticket, record) or runs.LABELS[record["state"]]
 
 
-def shown_record(ticket, record):
-    """The record AI mode shows: past ship-check with an open PR; a handed-off wait does not blink."""
-    return quiet(ticket, runs.after_ship(record) if ticket.prs else record)
-
-
 def quiet(ticket, record):
     if record and record["state"] == "waiting" and handed_off(ticket, record):
         return dict(record, state="queued", handed_off=True)

@@ -22,9 +22,6 @@ class Flow:
         self.sends.append((role, text))
         return self.sent
 
-    def capture(self, role, lines=200):
-        return "live tail", ""
-
     def open(self, key, path):
         self.opened.append(key)
         return LaunchResult(message="Switched to " + key)
@@ -98,12 +95,6 @@ class ConsoleTests(unittest.TestCase):
         self.assertTrue(self.app.ai_compact)
         self.app.press("v")
         self.assertFalse(self.app.ai_compact)
-
-    def test_details_show_the_live_pane_before_the_pipeline(self):
-        self.app.views.live[self.waiting.key] = ("live tail", "", 0.0)
-        text = "\n".join(self.app.details(self.waiting))
-        self.assertLess(text.index("LIVE"), text.index("PIPELINE"))
-        self.assertIn("│ live tail", text)
 
     def test_l_shows_every_workers_activity_newest_first(self):
         self.app.press("L")

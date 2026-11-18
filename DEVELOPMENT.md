@@ -224,15 +224,13 @@ Lane rows draw App.agent_glyph in layout's "agent" column; App.list_title adds t
 sync.layout(hidden=...) leaves hidden tickets' worktrees out of the windows `sidequest up` opens.
 hidden.filter_snapshot gives agents a snapshot without hidden tickets (sidequest-data snapshot/collect output);
 run list, crew --status (a count only) and chat ticket (SKIPPED) leave them out too.
-The LIVE box: App.poll_live → App.read_live → WorkspaceWorkflow.capture → TmuxTerminal.capture →
-tmux.capture, every LIVE_EVERY seconds in a thread; the "live" event fills DetailViews.live. App.pager pages
-the help and P's peek.
+App.pager pages the help and the D diff. The dashboard never reads or writes worker panes; it only selects them.
 The dashboard never sends to a crew pane: t, A, y/n, m and input mode were removed; w and Enter go to the pane.
 AI console: App.ai_group/ai_order/ai_lines/ai_title and draw_pipeline (headers are display lines, the selection
 stays a visible() index); App.ai_fold/ai_compact/ai_activity (z/v/L) are part of view_key; App.ask_manager is m.
 D: App.show_diff → branch_state.diff_lines in a job → the "diff" event sets App.pending_page → the loop opens
 App.pager(styler=diff_style).
-tmux.role_place names a crew pane; WorkspaceWorkflow.capture returns it as the note, and WorkspaceWorkflow.focus
+tmux.role_place names a crew pane, and WorkspaceWorkflow.focus
 (TmuxTerminal.focus → tmux.focus_pane) is what App.jump tries first in the AI views.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
