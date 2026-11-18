@@ -184,6 +184,15 @@ shows only the reason. The AGENT cell always ends with two spaces (layout.agent_
 is cut with … and the age stays, so `with <owner> 43h` never runs into the title.
 2026-11-13: The age has its own AGE column after AGENT, right-aligned so 2d and 43h end together
 (layout.AGE). AGENT is 18 wide (STEP · AGENT 28 below 100 columns); a longer label is cut with ….
+2026-11-17: Space x cleans the selected ticket's worker: a confirm box, then `sidequest-data run KEY archive` in a
+background job (run.json → run.archived.json). The run-file cache drops the record, so AI mode and the card
+update without a reload. No record: the status line says so and no box opens.
+2026-11-17: Space h hides the selected ticket from every lane and AI mode (lane_rows filters App.hidden, kept
+in the Store as "@hidden"), or unhides it. Lane 7 Hidden lists only hidden tickets; a hidden ticket's card starts with
+"Hidden · Space h shows it again". Lane counts and "(N of M)" follow lane_rows, so they drop hidden tickets.
+2026-11-17: Tab order is All, AI, In Dev, Needs me, Waiting, Clarify, Hidden (keys 1-7). Earlier entries above use
+the old numbers (AI was 6, In Dev 5). AI mode now adds a ticket that left the queue only while its worker is
+working or queued; a ready, waiting or failed record on such a ticket no longer shows a "(not in your queue)" row.
 2026-11-18 (proposed): one shared reconcile(facts, record) in the package will give the shown step, label,
 whose turn, a conflict line and the next action for AI mode, the lanes, the card and `sidequest crew --status`.
 It adds the missing backward rule: rework in Jira or the PR moves a past-implement worker back to implement

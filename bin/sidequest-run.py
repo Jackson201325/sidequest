@@ -9,6 +9,7 @@ Writes only <tickets folder>/KEY/run.json (SIDEQUEST_TICKETS_DIR overrides the f
   sidequest-data run APP-123 set STEP STATE [--note TEXT]
   sidequest-data run APP-123 ran STEP                  exit 0: STEP already finished on this same code
   sidequest-data run APP-123 hook prompt|stop|notify|tool  (Claude Code hooks; always exits 0)
+  sidequest-data run APP-123 archive                   move run.json to run.archived.json; lists drop the ticket
 
 Steps: start, implement, qa-local, ship-check, challenge, qa-review.
 States: queued, working, waiting (on you), ready (for you), failed.
@@ -96,7 +97,8 @@ def main():
     asked.add_argument("step", choices=runs.STEPS)
     event = commands.add_parser("hook")
     event.add_argument("event")
-    for sub in (show, setting, asked, event):
+    archived = commands.add_parser("archive")
+    for sub in (show, setting, asked, event, archived):
         sub.add_argument("--at", help=argparse.SUPPRESS)
     options = parser.parse_args(argv)
     key = options.key.upper()
@@ -122,6 +124,13 @@ def main():
                 print(runs.summary(record, datetime.fromisoformat(at)) if record else "No crew worker for " + key)
                 if record and runs.finished_counts(record):
                     print("Finished: " + runs.finished_counts(record))
+            return 0
+        if options.command == "archive":
+            target = runs.archive(path)
+            if target is None:
+                print("sidequest-data run: No crew worker for " + key, file=sys.stderr)
+                return 1
+            print("ARCHIVED " + key + " " + str(target))
             return 0
         if options.command == "ran":
             already, message = runs.ran(runs.read(path), options.step, code_version(), change_version())

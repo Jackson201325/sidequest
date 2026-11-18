@@ -123,6 +123,7 @@ class WorkerPromptTests(unittest.TestCase):
             self.assertIn(case, qa)
         self.assertIn("set qa-review ready --note \"Skipped:", qa)
         self.assertIn("When unsure, run it", qa)
+        self.assertIn("set qa-review ready --note \"Already done:", qa)
 
     def test_workers_skip_a_step_that_already_finished_on_the_same_code(self):
         prompt = crew.worker_prompt("DEMO-9", None, DATA)

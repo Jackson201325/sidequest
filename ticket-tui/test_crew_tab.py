@@ -1,4 +1,4 @@
-"""AI mode (6) and the card's Agent line read each ticket's run.json; the dashboard never writes it."""
+"""AI mode (2) and the card's Agent line read each ticket's run.json; the dashboard never writes it."""
 from pathlib import Path
 import re
 import tempfile
@@ -203,7 +203,7 @@ class CrewTests(unittest.TestCase):
         held.court, held.assignee, held.prs = 'them', 'Eddie Sitt', []
         self.record(held.key, 'implement', 'waiting')
         self.record(busy.key, 'implement', 'working')
-        self.app.press('6')
+        self.app.press('2')
         shown = [t.key for t in self.app.visible()]
         self.assertLess(shown.index(busy.key), shown.index(held.key))
         self.assertEqual(self.app.ai_needs_you(), 0)
@@ -213,7 +213,7 @@ class CrewTests(unittest.TestCase):
         mine = next(t.key for t in self.app.tickets if t.court == 'me')
         self.record(mine, 'implement', 'waiting', 'Q1: Copy?')
         self.record('OTHER-7', 'qa-local', 'working')
-        self.app.press('6')
+        self.app.press('2')
         self.assertEqual(self.app.view, 'AI')
         shown = [t.key for t in self.app.visible()]
         self.assertEqual(shown[:2], [mine, 'OTHER-7'])
@@ -226,17 +226,25 @@ class CrewTests(unittest.TestCase):
         blocked = next(t for t in self.app.tickets if t.lane != 'Done')
         blocked.status = 'Blocked'
         self.record(blocked.key, 'implement', 'waiting')
-        self.app.press('6')
+        self.app.press('2')
         shown = [t.key for t in self.app.visible()]
         self.assertNotIn(blocked.key, shown)
         self.assertTrue(shown)
+
+    def test_ai_mode_keeps_a_ticket_outside_your_queue_only_while_its_worker_runs(self):
+        for key, state in (('OUT-1', 'ready'), ('OUT-2', 'waiting'), ('OUT-3', 'failed'),
+                           ('OUT-4', 'working'), ('OUT-5', 'queued')):
+            self.record(key, 'implement', state)
+        self.app.press(str(tui.VIEWS.index('AI') + 1))
+        shown = {t.key for t in self.app.visible()}
+        self.assertEqual({k for k in shown if k.startswith('OUT-')}, {'OUT-4', 'OUT-5'})
 
     def test_ai_mode_details_show_one_tickets_whole_agent_story(self):
         key = self.ticket.key
         self.record(key, 'implement', 'queued', 'Dispatched by sidequest crew')
         self.record(key, 'implement', 'working', at='2026-11-11T10:01:00+00:00')
         self.record(key, 'qa-local', 'waiting', 'Q1: Staging data?', at='2026-11-11T10:20:00+00:00')
-        self.app.press('6')
+        self.app.press('2')
         while self.app.selected().key != key:
             self.app.press('j')
         text = '\n'.join(self.app.details(self.app.selected()))
@@ -350,6 +358,49 @@ class CrewTests(unittest.TestCase):
         self.app.demo = True
         calls, choose = self.space('c')
         self.assertEqual((calls, choose.called), ([], False))
+        self.assertIn('Demo', self.app.message)
+
+    def archive_key(self, choice=0):
+        with patch.object(tui.App, 'choose', return_value=choice) as choose:
+            self.app.press(' ')
+            self.app.press('x')
+            deadline = __import__('time').monotonic() + 10
+            while self.app.jobs and __import__('time').monotonic() < deadline:
+                self.app.drain()
+            self.app.drain()
+        return choose
+
+    def test_space_x_confirms_then_archives_the_selected_tickets_worker_record(self):
+        self.app.demo = False
+        key = self.ticket.key
+        self.record(key, 'qa-review', 'ready', 'Merged')
+        self.app.press('2')
+        while self.app.selected().key != key:
+            self.app.press('j')
+        choose = self.archive_key()
+        title, options = choose.call_args[0][:2]
+        self.assertIn(key, title)
+        self.assertTrue(options[0].startswith('Archive the worker record'), options)
+        self.assertFalse(self.path.exists())
+        self.assertTrue((self.root / key / 'run.archived.json').is_file())
+        self.assertIn('Archived the worker record for ' + key + ' (run.archived.json)', (self.app.message, self.app.deferred_message))
+        self.assertIsNone(self.app.views.run_record(key, self.root))
+
+    def test_space_x_cancelled_without_a_record_or_in_demo_archives_nothing(self):
+        self.app.demo = False
+        self.record(self.ticket.key, 'implement', 'waiting')
+        self.archive_key(choice=None)
+        self.assertTrue(self.path.exists())
+        self.assertIn('cancelled', self.app.message)
+        self.path.unlink()
+        choose = self.archive_key()
+        self.assertFalse(choose.called)
+        self.assertIn('No crew worker record', self.app.message)
+        self.app.demo = True
+        self.record(self.ticket.key, 'implement', 'waiting')
+        choose = self.archive_key()
+        self.assertFalse(choose.called)
+        self.assertTrue(self.path.exists())
         self.assertIn('Demo', self.app.message)
 
     def test_space_shift_c_opens_the_manager_window_or_hands_over_this_terminal(self):

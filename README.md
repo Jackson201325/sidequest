@@ -557,8 +557,9 @@ environment reads and external programs. It only reads the source.
 | `Ctrl-f/b`, `Ctrl-d/u` | Page the ticket list; scroll the preview |
 | `h/l`, Enter, Esc | List or preview pane; Esc clears the filter and returns to the list |
 | `gl`/`gL` | Next or previous ticket that needs you |
-| `1`–`5` | All, Needs me, Waiting, Clarify, In Dev (implementation or rework, from the Jira status) |
-| `6` | ✦ AI mode: every ticket's crew pipeline (Blocked tickets are hidden); the details show the selected ticket's worker and history. A row shows the agent state, its age in an AGE column, the title, then, in its own column under `→ REASON`, the first clause of the reason when the worker waits or failed; the details show the whole note. Below 100 columns a row names only the current step, its state, the title and the reason |
+| `1`, `3`–`6` | All, In Dev (implementation or rework, from the Jira status), Needs me, Waiting, Clarify |
+| `7` | ⊘ Hidden: the tickets you hid with Space `h`; Space `h` there shows one again |
+| `2` | ✦ AI mode: every ticket's crew pipeline (Blocked tickets are hidden); the details show the selected ticket's worker and history. A row shows the agent state, its age in an AGE column, the title, then, in its own column under `→ REASON`, the first clause of the reason when the worker waits or failed; the details show the whole note. Below 100 columns a row names only the current step, its state, the title and the reason |
 | `/` | Search; the list filters while you type and shows the match count. Enter keeps it, Esc restores the previous search |
 | `a/p/d/c/m/v/s/f/u` | Activity, Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
 | `o/O` | Choose or reverse a sort (a box over the dashboard; ✓ marks the current sort); the selected ticket stays selected |
@@ -790,7 +791,8 @@ qa-review: the worker runs qa-review-app on the PR's review app and presents the
 updates the PR screenshots. A defect from qa-review or the challenger sends the worker back to implement,
 then ship-check (note "Rework: ...") and the challenger again; qa-review runs again after you ship the fix.
 A finished qa-review is not run again when only the base branch moved (for example a merge from main), or
-when the change since then is only tests, docs, comments or formatting; the worker notes "Skipped: <why>".
+when the change since then is only tests, docs, comments or formatting; the worker notes "Skipped: <why>"
+or "Already done: ...", and the pipeline shows qa-review done (✓), not waiting on you.
 Workers always go on to the next step and never ask what to do next. The manager starts each next step
 itself (a stopped worker, a missing challenger, qa-review after you ship) and asks you only for a question,
 a permission, a decision outside the plan, a failure or shipping. Workers never
@@ -804,11 +806,18 @@ ticket folder. A step counts as finished when it is set ready or the worker move
 step's count and a fingerprint of the code (commit, uncommitted diff, untracked files).
 `sidequest-data run KEY ran STEP` exits 0 when STEP already finished on the same code, and workers skip
 that step; `run KEY show` prints the counts. Claude Code workers also get hooks: a finished turn or a permission request
-marks them "waiting on you". The card shows an `Agent` line. Press `6` for AI mode: every open ticket
-(and every worker outside your queue) as a pipeline row, start → implement → qa-local → ship-check → challenge → qa-review, with
-the ones waiting on you first. A ticket with an open PR shows every step before qa-review as done. When Jira or the PR says the ticket is with someone else (code review, QA, another assignee, done), a waiting or ready worker shows who has it, for example `with Eddie` or `Jira: In Code Review`, instead of "waiting on you"; it does not blink, sorts after busy workers and is not counted as needing you. The details show the selected ticket's worker, note and history. `1`–`5`
-return to the ticket lanes. In the dashboard, Space `c` starts the selected ticket's worker (Space `c`
+marks them "waiting on you". The card shows an `Agent` line. Press `2` for AI mode: every open ticket
+(and every running worker on a ticket that left your queue) as a pipeline row, start → implement → qa-local → ship-check → challenge → qa-review, with
+the ones waiting on you first. A ticket with an open PR shows every step before qa-review as done. When Jira or the PR says the ticket is with someone else (code review, QA, another assignee, done), a waiting or ready worker shows who has it, for example `with Eddie` or `Jira: In Code Review`, instead of "waiting on you"; it does not blink, sorts after busy workers and is not counted as needing you. The details show the selected ticket's worker, note and history. The other
+number keys return to the ticket lanes. In the dashboard, Space `c` starts the selected ticket's worker (Space `c`
 on a running one offers a restart) and Space `C` opens the manager; both run `sidequest crew`.
+Old worker records stay in AI mode until you clean them: Space `x` asks first, then runs
+`sidequest-data run KEY archive`, which moves run.json to run.archived.json in the ticket folder. AI mode,
+the card and `sidequest crew --status` then drop the worker; the worker itself keeps running. Rename the file
+back to run.json to restore it.
+To take a ticket out of your view without touching its files, press Space `h`: the ticket leaves every
+lane and AI mode, and the choice stays across restarts (it is kept in the dashboard's local database).
+Press `7` for the Hidden tab: it lists the hidden tickets (their card says Hidden); Space `h` there unhides one.
 `sidequest crew` needs the ticket's own worktree (`sidequest start KEY`); Space `c` creates it. It reads each ticket from Jira first and skips one that is assigned to someone else, is in a `crew.skip_statuses` status (default: every review, QA, approved and done status in the Flow view's status map, plus Blocked) or could not be read from Jira; an unassigned ticket starts. `--again` starts it anyway. The Jira lookups run in parallel. `--status` shows each ticket's Jira status. A worker that is recorded as
 working is not started twice while its tmux pane is open; when the pane is gone it starts again without
 `--again`. `--again` restarts it, `--dry-run` previews. In tmux each ticket keeps one

@@ -79,6 +79,16 @@ def update(path, key, step, state, note, at, version=None, change=None):
     return record
 
 
+def archive(path):
+    """Move the record aside to run.archived.json (replacing an older archive) so no list shows it.
+    Returns the archive path, or None when there is no record."""
+    if read(path) is None:
+        return None
+    target = path.with_name("run.archived.json")
+    os.replace(path, target)
+    return target
+
+
 def hook(path, event, at):
     """Apply a Claude Code hook event. A turn that ends while working means the worker waits for the
     person; a state the worker reported itself (ready, failed, waiting) is kept. A tool that runs after a
@@ -156,9 +166,15 @@ def ran(record, step, version, change=None):
 
 def after_ship(record):
     """With an open PR the person has shipped: every step before qa-review is done. A failed step
-    stays where it failed, so the PR does not hide the failure."""
+    stays where it failed, so the PR does not hide the failure. A ready step whose own change equals the
+    last qa-review's (only the base branch moved since) shows qa-review as done."""
     if not record or record["state"] == "failed" or STEPS.index(record["step"]) >= STEPS.index("qa-review"):
         return record
+    finished = record.get("finished") or {}
+    qa, last = finished.get("qa-review") or {}, finished.get(record["step"]) or {}
+    if record["state"] == "ready" and qa.get("change") and last.get("change") == qa["change"]:
+        return dict(record, step="qa-review", state="ready",
+                    note="qa-review already done; only the base branch changed since")
     state = record["state"] if record["state"] in ("working", "queued") else "waiting"
     return dict(record, step="qa-review", state=state)
 

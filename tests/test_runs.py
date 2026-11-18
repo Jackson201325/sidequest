@@ -36,6 +36,24 @@ class RunCommandTests(unittest.TestCase):
                          ("DEMO-9", "implement", "waiting", "Q2: Which copy?", "2026-11-11T10:05:00+00:00"))
         self.assertEqual([h["state"] for h in record["history"]], ["working", "waiting"])
 
+    def test_archive_moves_the_record_aside_so_no_list_shows_it(self):
+        self.run_cmd("DEMO-9", "set", "qa-review", "ready", "--note", "Merged")
+        archived = self.run_cmd("demo-9", "archive")
+        folder = self.tickets / "DEMO-9"
+        self.assertEqual((archived.returncode, archived.stdout.strip()),
+                         (0, "ARCHIVED DEMO-9 " + str(folder / "run.archived.json")))
+        self.assertFalse((folder / "run.json").exists())
+        self.assertEqual(json.loads((folder / "run.archived.json").read_text())["note"], "Merged")
+        listed = self.run_cmd("list", "--json")
+        self.assertEqual(json.loads(listed.stdout), [])
+        self.assertEqual(self.run_cmd("DEMO-9", "show").stdout.strip(), "No crew worker for DEMO-9")
+
+    def test_archive_without_a_record_changes_nothing(self):
+        missing = self.run_cmd("DEMO-9", "archive")
+        self.assertEqual(missing.returncode, 1)
+        self.assertIn("No crew worker for DEMO-9", missing.stderr)
+        self.assertFalse((self.tickets / "DEMO-9").exists())
+
     def test_unknown_step_or_state_is_refused_without_writing(self):
         bad = self.run_cmd("DEMO-9", "set", "deploy", "working")
         self.assertNotEqual(bad.returncode, 0)
@@ -172,6 +190,21 @@ class QaReviewStepTests(unittest.TestCase):
         from sidequest import runs
         self.assertEqual(runs.STEPS[-1], "qa-review")
         self.assertEqual(runs.STEPS[-3:-1], ("ship-check", "challenge"))
+
+    def test_an_open_pr_shows_qa_review_done_when_only_the_base_moved_since(self):
+        sys.path.insert(0, str(SCRIPT.parents[1]))
+        from sidequest import runs
+        finished = {"qa-review": {"count": 1, "version": "v1", "change": "c1", "at": "2026-11-18T10:00:00+00:00"},
+                    "challenge": {"count": 2, "version": "v2", "change": "c1", "at": "2026-11-18T12:00:00+00:00"}}
+        record = {"key": "DEMO-9", "step": "challenge", "state": "ready", "note": "0 wrong", "finished": finished}
+        shown = runs.after_ship(record)
+        self.assertEqual((shown["step"], shown["state"]), ("qa-review", "ready"))
+        self.assertIn("qa-review already done", shown["note"])
+        self.assertTrue(runs.track(shown["step"], shown["state"], 0).endswith("✓ qa-review"))
+        reworked = dict(record, finished=dict(finished, challenge=dict(finished["challenge"], change="c2")))
+        self.assertEqual(runs.after_ship(reworked)["state"], "waiting")
+        asking = dict(record, state="waiting", note="Q1: Copy?")
+        self.assertEqual(runs.after_ship(asking)["state"], "waiting")
 
 
 if __name__ == "__main__":

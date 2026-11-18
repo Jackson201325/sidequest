@@ -20,7 +20,7 @@ A worker or challenger recorded as working or queued whose tmux pane is gone sta
 
 In tmux a ticket keeps one worker pane and one challenger pane; a later request for that ticket is
 pasted into the open pane's agent session instead of a new split ("prompt sent to the open worker pane").
-Workers report through `sidequest-data run`; the dashboard shows it on the card and in AI mode (6).
+Workers report through `sidequest-data run`; the dashboard shows it on the card and in AI mode (2).
 Tickets assigned to someone else, in a crew.skip_statuses Jira status (review, QA, Approved, Blocked, Done),
 or whose Jira lookup failed are skipped unless --again; unassigned tickets start. Workers never commit, push, open PRs or post. Exit 0: done; 1: a ticket was skipped; 2: usage or settings.
 """

@@ -23,15 +23,15 @@ class MergedWaitingTests(unittest.TestCase):
         store = Store(':memory:')
         self.addCleanup(store.close)
         app = App(store, Path('/tmp'), demo=True)
-        screen = KeyScreen(('3', 'q'), 32, 145)
+        screen = KeyScreen(('5', 'q'), 32, 145)
         with patch.dict('os.environ', {'NO_COLOR': '1'}), patch('curses.curs_set'), patch('curses.set_escdelay'):
             app.loop(screen)
         self.assertEqual(app.view, 'Waiting')
         self.assertTrue(app.visible())
         self.assertTrue(all(t.lane == 'Waiting' for t in app.visible()))
         self.assertNotIn('Follow up', screen.frames[-1][0])
-        screen = KeyScreen(('4', '5', 'q'))
+        screen = KeyScreen(('4', '3', 'q'))
         with patch.dict('os.environ', {'NO_COLOR': '1'}), patch('curses.curs_set'), patch('curses.set_escdelay'):
             app.loop(screen)
-        self.assertEqual(app.view, 'In Dev')              # 5 is the In Dev stage tab, not a follow-up lane
+        self.assertEqual(app.view, 'In Dev')              # 3 is the In Dev stage tab, not a follow-up lane
         self.assertNotIn('Follow up', screen.frames[-1][0])

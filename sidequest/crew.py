@@ -136,7 +136,8 @@ def worker_prompt(key, record, data, has_plan=False):
         f"`{data} skill qa-review-app` and follow it. When the review login is not set, report waiting with "
         "the variables to set; never ask for a password in chat. Never update the PR screenshots yourself. "
         f"A qa-review that already finished is not always due again: `{data} run {key} ran qa-review` exits 0 "
-        "when only the base branch moved since. Also skip it when the code changed since the last qa-review "
+        "when only the base branch moved since; then run `"
+        f"{report} qa-review ready --note \"Already done: <its message>\"` so the pipeline shows it done. Also skip it when the code changed since the last qa-review "
         "(read the diff since then) in only tests, docs or comments, or formatting with no behaviour change. "
         f"To skip, run `{report} qa-review ready --note \"Skipped: <why>\"`. Any change to app code, templates, "
         "styles, config, migrations or data needs it again. When unsure, run it.",
