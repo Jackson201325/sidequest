@@ -93,10 +93,10 @@ def challenge_prompt(key, record, data):
     ])
 
 
-def worker_prompt(key, record, data, has_plan=False, rework=None):
+def worker_prompt(key, record, data, has_plan=False, rework=None, message=None):
     step = first_step(record, has_plan, rework)
     if step == "challenge":
-        return challenge_prompt(key, record, data)
+        return challenge_prompt(key, record, data) + (f"\n\nThe person says: {message}" if message else "")
     report = f"{data} run {key} set"
     lines = [
         f"You are the Sidequest crew worker for {key}. Work only in this worktree.",
@@ -187,6 +187,8 @@ def worker_prompt(key, record, data, has_plan=False, rework=None):
                   f"Continue from {step}."]
     else:
         lines += ["", f"Begin at {step}."]
+    if message:
+        lines += ["", f"The person says: {message}"]
     return "\n".join(lines)
 
 
@@ -194,14 +196,15 @@ AGAIN_HINT = "use --again to start it anyway"
 
 
 def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_run=False, waiting=None,
-             challenger=None, alive=None, rework=None):
+             challenger=None, alive=None, rework=None, message=None):
     """Start a worker for each ticket that has its own worktree. Returns (lines, any skipped).
     waiting(key) gives a reason the ticket is with someone else (review, QA, another assignee), or None.
     challenger(key, path, prompt) starts the challenge step; without it, launch does. A launcher returns
     True when it sent the prompt to an agent that was already open. alive(key, agent) says whether the
     agent's pane is open (None: unknown); a working or queued record whose pane is gone starts again.
     rework(key, record) gives the line when Jira or the PR sent the work back (reconcile.sent_back): the
-    worker then starts at implement, and the waiting skip does not apply."""
+    worker then starts at implement, and the waiting skip does not apply. message: the person's words,
+    added to each prompt (the dashboard's t and A when the pane is closed)."""
     lines, skipped = [], False
     for key in keys:
         found = find_worktree(key) or {"state": "none"}
@@ -233,7 +236,7 @@ def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_ru
             skipped = True
             continue
         has_plan = (tickets / key / "plan.md").is_file()
-        prompt = worker_prompt(key, record, data, has_plan, cause)
+        prompt = worker_prompt(key, record, data, has_plan, cause, message)
         step = first_step(record, has_plan, cause)
         why = f" (rework: {cause})" if cause else ""
         if dry_run:

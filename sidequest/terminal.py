@@ -72,6 +72,13 @@ class TmuxTerminal:
     def start_window(self, key, path):
         return LaunchResult(message=tmux.start_window(self.run, key, path, True, self.session))
 
+    def send_text(self, role, text):
+        """Paste text into the pane tagged role and submit it; False when no such pane is open."""
+        pane = tmux.role_pane(self.run, self.session, role)
+        if pane:
+            tmux.send_prompt(self.run, pane, text)
+        return bool(pane)
+
     def capture(self, role, lines=200):
         """The tail of the pane tagged role, or None when no such pane is open. Read-only."""
         pane = tmux.role_pane(self.run, self.session, role)

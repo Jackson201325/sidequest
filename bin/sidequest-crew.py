@@ -12,6 +12,7 @@
                                     stops when it needs you or is ready; after a ready ship-check it
                                     starts the challenger (crew.challenge_command, default Opus),
                                     which assumes the work is wrong and checks it before you ship
+  sidequest crew APP-1 --message T  start it with the person's words added to the prompt
   sidequest crew --status           every worker's step and state, the ones waiting on you first, with
                                     what the dashboard shows ([shown: ...]) and any ⚠ conflict line;
                                     tickets hidden in the dashboard (Space h) are left out and counted
@@ -262,6 +263,8 @@ def main():
                         help='with --status: print each worker\'s run.json record and the shared view as JSON')
     parser.add_argument('--again', action='store_true',
                         help='start a worker even when one is recorded as running, or the ticket is with someone else')
+    parser.add_argument('--message', default=None,
+                        help="the person's words, added to each worker's prompt (the dashboard's t and A)")
     parser.add_argument('--dry-run', action='store_true',
                         help='show what would start (workers, or the manager without keys); launch nothing')
     parser.add_argument('--after-stop', action='store_true',
@@ -316,7 +319,8 @@ def main():
         lines, skipped = crew.dispatch(keys, find_worktree, tickets_dir(), launch, DATA,
                                        clock.isoformat(timespec='seconds'), args.again, args.dry_run,
                                        waiting=lambda key: waiting_reason(found.get(key), skip),
-                                       challenger=challenger, alive=pane_alive(flow), rework=rework_line(found, prs))
+                                       challenger=challenger, alive=pane_alive(flow), rework=rework_line(found, prs),
+                                       message=args.message)
     except RuntimeError as exc:
         print('sidequest crew: ' + str(exc), file=sys.stderr)
         return 0 if args.after_stop else 1
