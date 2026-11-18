@@ -283,15 +283,17 @@ def last_manager_session(folder):
     return session if isinstance(session, str) and session else None
 
 
-def manager_argv(command, prompt, folder, resume=False, new_id=uuid.uuid4):
+def manager_argv(command, prompt, folder, resume=False, new_id=uuid.uuid4, message=None):
     """The manager's argv and the new session id to save (None when nothing new). Claude Code
-    continues the saved chat when resume is set; any other agent, or no saved chat, starts new."""
+    continues the saved chat when resume is set; any other agent, or no saved chat, starts new.
+    message: the person's words (the dashboard's m), sent instead of the resume prompt or after the prompt."""
+    prompt = prompt + (f"\n\nThe person says: {message}" if message else "")
     argv = shlex.split(command)
     if not claude_code(argv):
         return argv + [prompt], None
     last = last_manager_session(folder)
     if resume and last:
-        return argv + ["--resume", last, RESUME_PROMPT], None
+        return argv + ["--resume", last, message or RESUME_PROMPT], None
     session = str(new_id())
     return argv + ["--session-id", session, prompt], session
 

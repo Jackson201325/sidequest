@@ -22,6 +22,7 @@ class CrewTests(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.app = tui.App(self.store, self.root, demo=True)
         self.app.workflow_factory = lambda: self.fail('a test reached the real workspace workflow')
+        self.app.ai_fold = False  # these tests cover every AI-mode row; folding has its own tests
         self.ticket = self.app.selected()
         self.path = self.root / self.ticket.key / 'run.json'
         self.plans = patch.object(tui, 'PLANS', self.root)

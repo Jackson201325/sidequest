@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest import court, crew, questions, runs
 from sidequest.reconcile import crew_label, handed_off, stop_reason, view
 
-LIVE_ROWS = 12
+LIVE_ROWS, LIVE_FIRST_ROWS = 12, 20
 
 HEADING_MARK = "\x00"  # plan_document's heading marker; never shown
 
@@ -323,8 +323,19 @@ class DetailViews:
             rows.append(Row(f"Permission asked · y allows · n denies (sends {keys[0]} / {keys[1]}) · i types", "current"))
         return rows + [Row("│ " + line) for line in (text.splitlines()[-limit:] or [""])]
 
-    def agent_rows(self, ticket, plans):
-        """AI mode: one ticket's whole crew story, newest change first."""
+    def crew_activity_rows(self, records):
+        """L in AI mode: every worker's run.json history in one feed, newest first."""
+        entries = sorted(((entry.get("at") or "", record["key"], entry) for record in records
+                          for entry in record.get("history") or []), key=lambda row: row[0], reverse=True)
+        rows = [Row("ACTIVITY · every worker, newest first · L returns", "heading")]
+        for at, key, entry in entries[:200]:
+            line = f"{readable_date(at):<18} {key:<10} {entry.get('step')} · {runs.LABELS.get(entry.get('state'), '?')}"
+            rows.append(Row(line + (f"  {entry['note']}" if entry.get("note") else "")))
+        return rows if entries else rows + plain("No worker activity yet.")
+
+    def agent_rows(self, ticket, plans, live_first=False):
+        """One ticket's whole crew story, newest change first. live_first (AI mode): the LIVE pane comes
+        right after the state, larger, so the manager sees what the worker does."""
         if not ticket:
             return plain("No tickets in this view.")
         record = self.run_record(ticket.key, plans)
@@ -333,8 +344,8 @@ class DetailViews:
             return plain(f"No worker for {ticket.key} yet.", "", f"Start one:  sidequest crew {ticket.key}",
                          f"It needs the ticket's own worktree first:  sidequest start {ticket.key}", "", questions_line)
         clock = now()
-        rows = [Row("PIPELINE", "heading"), Row(runs.track(record["step"], record["state"], self.frame)),
-                Row(f"{record['step']} · {crew_label(ticket, record)} · {runs.age(record.get('updated'), clock)}",
+        pipeline = [Row("PIPELINE", "heading"), Row(runs.track(record["step"], record["state"], self.frame))]
+        rows = [Row(f"{record['step']} · {crew_label(ticket, record)} · {runs.age(record.get('updated'), clock)}",
                     "current" if record["state"] in ("waiting", "failed", "ready")
                     and not handed_off(ticket, record) else "plain")]
         theirs = bool(handed_off(ticket, record))
@@ -344,7 +355,8 @@ class DetailViews:
             rows.append(Row("⚠ " + shown.conflict, "current"))
         if reason:
             rows.append(Row("→ " + reason))
-        rows += self.live_rows(ticket.key)
+        rows = (rows + self.live_rows(ticket.key, LIVE_FIRST_ROWS) + [Row("")] + pipeline if live_first
+                else pipeline + rows + self.live_rows(ticket.key))
         rows += [Row(""), Row("SYNC", "heading")] + plain(*self.sync_lines(ticket, record, shown, clock))
         rows += plain("", questions_line,
                       "t tells the worker, A answers a question, P peeks at its pane, w opens it.  Restart it: sidequest crew " + ticket.key + " --again",

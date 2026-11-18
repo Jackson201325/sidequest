@@ -51,6 +51,7 @@ TAB_KEYS = {key: name for key, _, name in TABS}
 PLANS = qa.tickets_dir()
 # The LIVE box reads the worker's pane this often (seconds), keeping this many lines for P.
 LIVE_EVERY, LIVE_LINES = 2.0, 200
+AI_GROUPS = ("NEEDS YOU", "WORKING", "WITH OTHERS", "NO WORKER")
 # Bottom bar. On narrow terminals descriptions shorten first, then MOVE is dropped, then DO.
 # (key, description, short description used when the terminal is narrow)
 FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-7", "lane", ""), ("/", "search", "search")]),
@@ -303,6 +304,7 @@ class App:
         self.refresh_started = 0
         self.jobs = {}
         self.live_busy, self.live_at = False, 0.0
+        self.ai_fold, self.ai_compact, self.ai_activity = True, True, False   # AI mode: z, v, L
         self.again = {}  # automatic reloads asked for while their job ran
         self.crew_skipped = {}
         self.foreground_target = None
@@ -758,10 +760,85 @@ class App:
     def visible(self):
         rows = self.lane_rows(self.view)
         if self.view == "AI":
-            # The person's turn comes first.
-            order = {t.key: self.ai_rank(t) for t in rows}
+            # Groups in attention order; z folds the tickets that are not the person's or a worker's turn.
+            order = {t.key: self.ai_order(t) for t in rows}
             rows.sort(key=lambda t: order[t.key])
-        return [t for t in rows if self.query.casefold() in f"{t.key} {t.title} {t.status} {t.action}".casefold()]
+            if self.ai_fold:
+                rows = [t for t in rows if order[t.key][0] < 2]
+        return [t for t in rows if self.matches(t)]
+
+    def matches(self, ticket):
+        return self.query.casefold() in f"{ticket.key} {ticket.title} {ticket.status} {ticket.action}".casefold()
+
+    def ai_group(self, ticket):
+        """0 needs you, 1 working, 2 with others, 3 no worker (AI_GROUPS)."""
+        shown = self.ai_view(ticket)
+        if not shown:
+            return 3
+        if shown.needs_person:
+            return 0
+        return 1 if shown.shown["state"] in ("working", "queued") and not shown.theirs else 2
+
+    def ai_order(self, ticket):
+        shown = self.ai_view(ticket)
+        return (self.ai_group(ticket), 0 if shown and shown.warn else 1, shown.rank if shown else len(runs.ORDER) + 1)
+
+    def ai_lines(self, rows):
+        """AI mode's list as ("head", text) and ("row", ticket) lines; folded groups end it as one line."""
+        lines, last = [], None
+        for ticket in rows:
+            group = self.ai_group(ticket)
+            if group != last:
+                lines.append(("head", AI_GROUPS[group]))
+                last = group
+            lines.append(("row", ticket))
+        folded = [t for t in self.lane_rows("AI") if self.ai_fold and self.matches(t) and self.ai_group(t) >= 2]
+        if folded:
+            lines.append(("head", f"WITH OTHERS · NO WORKER ({len(folded)}) · z shows them"))
+        return lines
+
+    def ai_title(self, rows):
+        views = [v for v in (self.ai_view(t) for t in rows) if v]
+        working = sum(v.shown["state"] in ("working", "queued") and not v.theirs for v in views)
+        return (f"✦ AI · {len(views)} workers · ● {sum(v.needs_person for v in views)} need you · "
+                f"{runs.SPINNER[0]} {working} working · ⚠ {sum(v.warn for v in views)} · "
+                f"◌ {sum(bool(v.theirs) for v in views)} with others" + (f"  /{self.query}" if self.query else ""))
+
+    def console_key(self, key):
+        """AI mode: z folds, v switches pipeline cells, L shows the activity feed, m asks the manager."""
+        if key == "m":
+            self.ask_manager()
+            return
+        selected = self.selected()
+        if key == "z":
+            self.ai_fold = not self.ai_fold
+        elif key == "v":
+            self.ai_compact = not self.ai_compact
+        else:
+            self.ai_activity, self.preview_scroll = not self.ai_activity, 0
+        rows = self.visible()
+        self.index = next((i for i, t in enumerate(rows) if selected and t.key == selected.key), 0)
+        self.dirty = True
+
+    def ask_manager(self):
+        """m in AI mode: a typed line to the crew manager's pane, or open the manager with it."""
+        if self.demo:
+            self.message = "Demo: the crew manager is disabled"
+            return
+        text = (self.prompt("Ask the crew manager: ") or "").strip()
+        if not text:
+            self.message = "Nothing sent"
+            return
+        factory, folder = self.workflow_factory, qa.tickets_dir()
+
+        def task():
+            sent, note = factory().send("crew", text)
+            if sent:
+                return "Sent to the crew manager"
+            if not note.startswith("No open"):
+                return note
+            return run_crew(["--continue" if crew.last_manager_session(folder) else "--new", "--message", text])
+        self.background("tell", "Asking the crew manager", task)
 
     def ai_view(self, ticket):
         return reconcile.view(ticket, self.views.run_record(ticket.key, PLANS), self.views.branch_states.get(ticket.key))
@@ -960,8 +1037,10 @@ class App:
         ages = lambda: (f"Jira {source_age((self.evidence.jira or self.evidence.fallback).get('generated_at'))} · "
                         f"GitHub {source_age(self.evidence.prs.get('generated_at'))} · "
                         f"git {source_age(self.evidence.worklog.get('generated_at'))}")
+        if self.view == "AI" and self.ai_activity:
+            return self.views.crew_activity_rows([r for r in self.views.crew_records(PLANS) if r["key"] not in self.hidden])
         if self.view == "AI":
-            return self.views.agent_rows(ticket, PLANS)
+            return self.views.agent_rows(ticket, PLANS, live_first=True)
         return self.views.rows(self.detail_tab, ticket, PLANS, "heroku" in self.jobs,
                                lambda: standup.view_lines(self.standup_data(), ages()))
 
@@ -1006,7 +1085,8 @@ class App:
                 evidence.environment_error, self.standup_time, int(time.time() // 60), self.views.frame,
                 self.views.run_version(self.views.run_paths(PLANS) if self.view == "AI" else
                                        [PLANS / selected.key / "run.json"] if selected else []),
-                self.views.live.get(selected.key) if selected else None)
+                self.views.live.get(selected.key) if selected else None, self.ai_fold, self.ai_compact,
+                self.ai_activity)
 
     def cached_viewport(self):
         """The viewport for the current state, reused while view_key() is unchanged."""
@@ -1112,26 +1192,31 @@ class App:
         records = {t.key: self.views.run_record(t.key, PLANS) for t in rows}
         active = [r for r in records.values() if r]
         views = {t.key: reconcile.view(t, records[t.key], self.views.branch_states.get(t.key), clock) for t in rows}
-        needs = self.ai_needs_you(rows, views)
-        working = sum(r["state"] == "working" for r in active)
-        count = lambda n, word: f"{n} {word}" + ("" if n == 1 else "s")
-        title = (f"✦ AI pipeline · {count(len(rows), 'ticket')} · {count(len(active), 'worker')} · {needs} need you"
-                 f" · {working} working"
-                 + (f"  /{self.query}" if self.query else ""))
-        self.draw_box(top, 0, panel_h, list_w, title, list_active, scroll_label(self.offset, capacity, len(rows)))
-        self.put(top + 1, 1, "  " + pipeline_header(inner_w - 2), curses.A_DIM, inner_w)
+        lines = self.ai_lines(rows)
+        where = {line[1].key: i for i, line in enumerate(lines) if line[0] == "row"}
+        start = where[rows[self.offset].key] if rows and self.offset < len(rows) else 0
+        start -= 1 if start and lines[start - 1][0] == "head" else 0
+        chosen = where.get(rows[self.index].key) if rows and self.index < len(rows) else None
+        if chosen is not None and chosen >= start + capacity:
+            start = chosen - capacity + 1
+        self.draw_box(top, 0, panel_h, list_w, self.ai_title(self.lane_rows("AI")), list_active,
+                      scroll_label(start, capacity, len(lines)))
+        self.put(top + 1, 1, "  " + pipeline_header(inner_w - 2, self.ai_compact), curses.A_DIM, inner_w)
         tones = {"waiting": "Needs me", "failed": "Needs me", "ready": "accent", "working": "Waiting", "queued": "Waiting"}
-        for i, item in enumerate(rows[self.offset:self.offset + capacity], self.offset):
-            y = top + 2 + (i - self.offset)
+        for y, (kind, item) in enumerate(lines[start:start + capacity], top + 2):
+            if kind == "head":
+                self.put(y, 2, item, curses.A_BOLD | self.style("accent"), inner_w - 1)
+                continue
             record = records[item.key]
-            glyph, rest = pipeline_row(item, record, frame, inner_w - 2, clock, self.views.branch_states.get(item.key))
-            sel = (curses.A_REVERSE if list_active else curses.A_UNDERLINE) if i == self.index else 0
+            glyph, rest = pipeline_row(item, record, frame, inner_w - 2, clock, self.views.branch_states.get(item.key),
+                                       self.ai_compact)
+            sel = (curses.A_REVERSE if list_active else curses.A_UNDERLINE) if where[item.key] == chosen else 0
             tone = (curses.A_DIM if not record else self.style("Needs me") if views[item.key].warn
                     else self.style("Waiting") if views[item.key].theirs
                     else self.style(tones.get(record["state"])))
             self.put(y, 1, glyph, (sel or tone) | curses.A_BOLD, 1)
             self.put(y, 2, " " + rest, sel | (0 if record else curses.A_DIM), inner_w - 1)
-        if not rows:
+        if not lines:
             self.put(top + 3, 2, "No tickets. Start workers with: sidequest crew APP-1 APP-2", curses.A_DIM)
 
     def draw(self, overlay=None):
@@ -1348,7 +1433,7 @@ class App:
                  "  h / l, Enter  List / preview pane           gl / gL   Next / previous ticket needing you",
                  "  + / -         Grow / shrink ticket section   =       Reset 30/70 split (size is remembered)",
                  "  1, 3..6       All / In Dev / Needs me / Waiting / Clarify",
-                 "  2             ✦ AI mode: every ticket's crew pipeline, Blocked hidden; rows say why a stopped pipeline stopped; details show its worker",
+                 "  2             ✦ AI console: groups (Needs you, Working; z unfolds the rest), live pane below; Enter jump, v cells, L activity, m manager",
                  "                ⚠ rework: Jira or the PR sent the work back while the worker is past implement",
                  "                ⚠ merge conflict: the branch conflicts with main (GitHub, else the last fetched base)",
                  "  7             ⊘ Hidden: tickets you hid with Space h; Space h there shows one again",
@@ -1718,6 +1803,10 @@ class App:
                 self.preview_scroll = max(0, self.preview_scroll + (1 if key == "\x04" else -1) * max(1, self.viewport().detail_rows // 2))
             elif key in ("+", "-", "="):
                 self.resize_sections({"+": 1, "-": -1, "=": 0}[key])
+            elif key in ("\n", "\r") and self.view == "AI" and self.selected():
+                self.jump(self.selected())
+            elif key in ("z", "v", "L", "m") and self.view == "AI":
+                self.console_key(key)
             elif key in ("h", "l", "\n", "\r"):
                 self.focus_pane = "list" if key == "h" else "preview"
             elif isinstance(key, str) and len(key) == 1 and key in "1234567":

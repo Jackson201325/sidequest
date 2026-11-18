@@ -73,5 +73,14 @@ class MessageTests(unittest.TestCase):
         self.assertEqual(calls[0]["message"], "Go on")
 
 
+class ManagerMessageTests(unittest.TestCase):
+    def test_the_manager_starts_or_continues_with_the_persons_words(self):
+        with unittest.mock.patch.object(crew, "last_manager_session", return_value="abc"):
+            argv, _ = crew.manager_argv("claude", "PROMPT", "/t", resume=True, message="Status?")
+        self.assertEqual(argv[-3:], ["--resume", "abc", "Status?"])
+        argv, _ = crew.manager_argv("claude", "PROMPT", "/t", message="Status?", new_id=lambda: "n1")
+        self.assertTrue(argv[-1].endswith("The person says: Status?"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -210,7 +210,7 @@ def ask_resume(chosen, ask=input, interactive=None):
     return answer in ('', 'y', 'yes')
 
 
-def open_manager(flow, in_shell, environ=os.environ, resume=False):
+def open_manager(flow, in_shell, environ=os.environ, resume=False, message=None):
     """The manager opens in a pane below the caller's pane (40% of its height) inside tmux or Herdr;
     a tmux pane that is already open is selected instead. With resume, Claude Code continues the
     last manager chat; a new chat's session id is saved only when a new manager starts."""
@@ -221,7 +221,8 @@ def open_manager(flow, in_shell, environ=os.environ, resume=False):
     command = config.get('crew', 'manager_command') or crew.DEFAULT_MANAGER
     if config.PROJECT:
         command = 'env SIDEQUEST_PROJECT=' + shlex.quote(config.PROJECT) + ' ' + command
-    argv, new_session = crew.manager_argv(command, crew.manager_prompt(DATA, SIDEQUEST), folder, resume)
+    argv, new_session = crew.manager_argv(command, crew.manager_prompt(DATA, SIDEQUEST), folder, resume,
+                                          message=message)
     flow.agent_command = shlex.join(argv[:-1])
 
     def started():
@@ -264,7 +265,7 @@ def main():
     parser.add_argument('--again', action='store_true',
                         help='start a worker even when one is recorded as running, or the ticket is with someone else')
     parser.add_argument('--message', default=None,
-                        help="the person's words, added to each worker's prompt (the dashboard's t and A)")
+                        help="the person's words, added to each worker's prompt (the dashboard's t and A), or to the manager's (m)")
     parser.add_argument('--dry-run', action='store_true',
                         help='show what would start (workers, or the manager without keys); launch nothing')
     parser.add_argument('--after-stop', action='store_true',
@@ -302,7 +303,7 @@ def main():
             print('would open the crew manager: ' + (config.get('crew', 'manager_command') or crew.DEFAULT_MANAGER))
             return 0
         try:
-            return open_manager(flow, in_shell, resume=ask_resume(args.resume))
+            return open_manager(flow, in_shell, resume=ask_resume(args.resume), message=args.message)
         except RuntimeError as exc:
             print('sidequest crew: ' + str(exc), file=sys.stderr)
             return 1

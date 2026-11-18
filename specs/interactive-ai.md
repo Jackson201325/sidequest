@@ -1,6 +1,6 @@
 # Interactive AI: steer a worker from its tab, run the crew from AI mode
 
-Status: agreed (2026-11-18). Phases 1-3 are implemented; phases 4-5 are not. Builds on specs/state-sync.md
+Status: agreed (2026-11-18). Phases 1-4 are implemented; phase 5 is not. Builds on specs/state-sync.md
 (`reconcile.view` is the only source of what a worker's state is).
 
 ## Problem
@@ -122,7 +122,12 @@ and sending to it from the dashboard.
    fills the screen and is read again after each key. A closed pane ends input mode. `crew.permission_keys`
    finds a dialog ("Do you want" with numbered Yes/No options) in the pane's last 12 lines; the LIVE box
    then says `y allows · n denies`, and y/n send the dialog's own option keys.
-4. AI mode console: groups, compact rows with `v`, the bottom LIVE panel, `m` and `A`.
+4. AI mode console: groups, compact rows with `v`, the bottom LIVE panel, `m` and `L`.
+   Done 2026-11-18. App.ai_group/ai_order sort by View (needs you, ⚠ first; working; with others; no
+   worker); `z` folds the last two into one line (on by default, so `visible()` leaves them out).
+   pipeline_row/pipeline_header take `compact`. AI mode's details are `agent_rows(live_first=True)`
+   (20 LIVE lines first); `L` shows `crew_activity_rows`, hidden tickets left out. `Enter` jumps;
+   `m` sends to the manager's pane (role `crew`) or runs `sidequest crew --continue|--new --message`.
 5. Later, if wanted: `D` diff peek (the worktree's `git diff --stat` and files, read-only).
 
 ## Decisions (2026-11-18)

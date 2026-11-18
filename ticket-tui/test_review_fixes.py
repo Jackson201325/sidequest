@@ -132,7 +132,7 @@ class DashboardAuditTests(unittest.TestCase):
 
         def wrapper(loop):
             app = loop.__self__
-            app.view = "AI"
+            app.view, app.ai_fold = "AI", False
             seen.extend(ticket.key for ticket in app.visible())
         argv = ["sidequest", "--demo", "--snapshots", str(self.root / "s"), "--data-dir", str(self.root / "d")]
         with patch.object(tui, "PLANS", self.root), patch.object(sys, "argv", argv), \
@@ -216,6 +216,7 @@ class DashboardAuditTests(unittest.TestCase):
         store = Store(":memory:")
         self.addCleanup(store.close)
         app = tui.App(store, self.root, demo=True)
+        app.ai_fold = False  # every AI-mode row; folding has its own tests
         plans = patch.object(tui, "PLANS", self.root)
         plans.start()
         self.addCleanup(plans.stop)

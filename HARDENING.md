@@ -888,3 +888,10 @@ failed first. In the AI tab or AI mode, i sends every key the person presses to 
 Esc included) until Ctrl-]; a closed pane ends it. y/n send the allow or deny option key of a permission dialog,
 only while crew.permission_keys finds one in the pane's last 12 lines ("Do you want" and numbered Yes/No options).
 Nothing is sent without a key press; demo mode sends nothing. Verification: bin/check.
+2026-11-18: Interactive AI phase 4, the AI console. ticket-tui/test_ai_console.py and tests/test_send_to_worker.py
+failed first. AI mode groups its rows from the shared View: NEEDS YOU (⚠ first), WORKING, WITH OTHERS, NO WORKER;
+the last two fold into one line until z, so visible(), selection and gl/gL see only the shown rows (older AI-mode
+tests turn folding off; the lane count still counts every row). Rows are compact; v shows the pipeline cells. The
+details show the live pane first; L swaps them for every worker's history (hidden tickets left out). Enter jumps
+to the worker. m sends a typed line to the manager's pane, or runs `sidequest crew --continue|--new --message`
+(crew.manager_argv message). Verification: bin/check.

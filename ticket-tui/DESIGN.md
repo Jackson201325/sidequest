@@ -215,3 +215,6 @@ P pages it full screen (read-only). See ../specs/interactive-ai.md (phase 1 of 5
 (recorded first, then sent). A closed pane starts the worker with the words. Phase 2 of 5.
 2026-11-18: In the AI view, i types into the worker (Ctrl-] leaves; Esc reaches the agent) and y/n answer a
 permission dialog the LIVE box shows. Phase 3 of 5.
+2026-11-18: AI mode is a manager's console: grouped rows (Needs you, Working; z unfolds With others and No
+worker), compact by default (v cells), the live pane first in the details, L activity feed, Enter jump, m manager.
+Phase 4 of 5.
