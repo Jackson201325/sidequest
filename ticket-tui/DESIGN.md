@@ -209,3 +209,5 @@ Step 5 is done: Space c (sidequest crew) restarts rework at implement; hidden ti
 Step 6 is done: every lane row starts with its worker's glyph (⚠, spinner, ●, ✓, ✗, ◌ or blank) after the lane
 symbol, and the tickets title says "✦ N need you" with the AI mode rule; hidden tickets never count.
 Step 7 is done: a working worker on a ticket Jira calls done shows "Jira is done; the worker still runs".
+2026-11-18: The i AI tab has a LIVE box: the selected worker's tmux pane, read every 2 s while it is on screen;
+P pages it full screen (read-only). See ../specs/interactive-ai.md (phase 1 of 5).

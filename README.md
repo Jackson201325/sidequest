@@ -561,7 +561,7 @@ environment reads and external programs. It only reads the source.
 | `7` | ⊘ Hidden: the tickets you hid with Space `h`; Space `h` there shows one again |
 | `2` | ✦ AI mode: every ticket's crew pipeline (Blocked tickets are hidden); the details show the selected ticket's worker and history. A row shows the agent state, its age in an AGE column, the title, then, in its own column under `→ REASON`, the first clause of the reason when the worker waits or failed; the details show the whole note. Below 100 columns a row names only the current step, its state, the title and the reason |
 | `/` | Search; the list filters while you type and shows the match count. Enter keeps it, Esc restores the previous search |
-| `a/i/p/d/c/m/v/s/f/u` | Activity, AI (the ticket's crew pipeline and SYNC block), Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
+| `a/i/p/d/c/m/v/s/f/u` | Activity, AI (the ticket's crew pipeline, a LIVE view of its worker pane in tmux, and the SYNC block; `P` peeks at the pane full screen), Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
 | `o/O` | Choose or reverse a sort (a box over the dashboard; ✓ marks the current sort); the selected ticket stays selected |
 | `+/-`, `=` | Resize sections or reset the split |
 | `r`, `e` | Refresh Jira/GitHub, or optional Heroku status |

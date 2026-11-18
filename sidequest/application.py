@@ -34,6 +34,14 @@ class WorkspaceWorkflow:
     def agent(self, key, path, prompt, focus=True):
         return self.terminal.launch(key, path, agent_argv(prompt, self.agent_command), focus=focus)
 
+    def capture(self, role, lines=200):
+        """(text, note): the tail of a crew pane, or None and why there is none. Read-only."""
+        reader = getattr(self.terminal, 'capture', None)
+        if reader is None:
+            return None, 'Live view needs tmux'
+        text = reader(role, lines)
+        return (text, '') if text is not None else (None, 'No open worker pane · Space c starts one')
+
 
 def build_workflow(settings, environ, run=run_command):
     """Capture explicit settings once; select only managed terminals with caller context."""

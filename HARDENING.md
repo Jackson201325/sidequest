@@ -871,3 +871,9 @@ Verification: bin/check.
 stored snapshot and the dashboard are unchanged. `run list` leaves hidden workers out, `crew --status` gives only
 a count, and `chat ticket` prints SKIPPED and saves nothing for a hidden ticket. The manage and chat skills say
 not to look for or mention them. Single-ticket commands the person names still work. Verification: bin/check.
+2026-11-18: Interactive AI phase 1, the LIVE view (specs/interactive-ai.md). tests/test_live_capture.py and
+ticket-tui/test_live.py failed first. tmux.capture reads a pane with `capture-pane -p` (read-only; control and
+escape codes stripped); TmuxTerminal.capture finds the crew pane by role; WorkspaceWorkflow.capture returns
+(text, note) and says "Live view needs tmux" for other terminals. The dashboard reads the selected worker's pane
+every 2 s in a thread of its own (no job, so no loading banner, and never in demo mode) only while the i AI tab or
+AI mode shows it. Nothing is sent to a pane. P pages the capture full screen from its end. Verification: bin/check.

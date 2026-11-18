@@ -1,5 +1,6 @@
 """tmux operations on already-selected checkouts; no Git or UI imports."""
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -88,6 +89,16 @@ def role_pane(run, session, role):
         if len(parts) == 3 and parts[2] == role and parts[1] != '1':
             return parts[0]
     return None
+
+
+def capture(run, pane, lines=200):
+    """The last lines of pane as plain text (read-only): no escape codes, no trailing blank lines."""
+    out = run(['tmux', 'capture-pane', '-p', '-J', '-t', pane, '-S', f'-{lines}'], timeout=5)
+    clean = [re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', re.sub(r'\x1b\[[0-9;?]*[ -/]*[@-~]', '', line)).rstrip()
+             for line in out.splitlines()]
+    while clean and not clean[-1]:
+        clean.pop()
+    return '\n'.join(clean)
 
 
 def send_prompt(run, pane, text, pause=0.5):
