@@ -19,7 +19,7 @@ from workflow import next_owner, ownership, stage_context, workflow_path, workfl
 from worklog import daily_summary
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import court, crew, questions, runs
+from sidequest import court, questions, runs
 from sidequest.reconcile import crew_label, handed_off, stop_reason, view
 
 LIVE_ROWS, LIVE_FIRST_ROWS = 12, 20
@@ -312,15 +312,13 @@ class DetailViews:
         """The LIVE box: the last lines of the worker's pane, read by the dashboard every few seconds."""
         live = self.live.get(key)
         stamp = f" · {datetime.fromtimestamp(live[2]).strftime('%H:%M:%S')}" if live and live[2] else ""
-        rows = [Row(""), Row("LIVE" + stamp, "heading")]
+        place = f" · {live[1]}" if live and live[0] is not None and live[1] else ""
+        rows = [Row(""), Row("LIVE" + place + stamp, "heading")]
         if not live:
             return rows + [Row("Reading the worker pane…", "dim")]
         text, note, _ = live
         if text is None:
             return rows + [Row(note, "dim")]
-        keys = crew.permission_keys(text)
-        if keys:
-            rows.append(Row(f"Permission asked · y allows · n denies (sends {keys[0]} / {keys[1]}) · i types", "current"))
         return rows + [Row("│ " + line) for line in (text.splitlines()[-limit:] or [""])]
 
     def crew_activity_rows(self, records):
@@ -359,7 +357,7 @@ class DetailViews:
                 else pipeline + rows + self.live_rows(ticket.key))
         rows += [Row(""), Row("SYNC", "heading")] + plain(*self.sync_lines(ticket, record, shown, clock))
         rows += plain("", questions_line,
-                      "t tells the worker, A answers a question, P peeks at its pane, w opens it.  Restart it: sidequest crew " + ticket.key + " --again",
+                      "w goes to the worker's pane to answer or steer it; P peeks at it.  Restart it: sidequest crew " + ticket.key + " --again",
                       "Ask the manager about every ticket: sidequest crew")
         rows += [Row(""), Row("HISTORY", "heading")]
         for entry in reversed(record.get("history") or []):

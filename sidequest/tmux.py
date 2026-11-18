@@ -77,18 +77,38 @@ def start_window(run, key, path, inside, session):
     return switch_client(run, inside, session) or 'Switched to ' + title
 
 
-def role_pane(run, session, role):
-    """The live pane tagged `role` in session, or None."""
+def _role_row(run, session, role):
+    """[pane id, dead, role, window index, window name] of the live pane tagged `role`, or None."""
     try:
         out = run(['tmux', 'list-panes', '-s', '-t', '=' + session, '-F',
-                   '#{pane_id}\t#{pane_dead}\t#{' + ROLE_OPTION + '}'], timeout=5)
+                   '#{pane_id}\t#{pane_dead}\t#{' + ROLE_OPTION + '}\t#{window_index}\t#{window_name}'], timeout=5)
     except RuntimeError:
         return None
     for line in out.splitlines():
         parts = line.split('\t')
-        if len(parts) == 3 and parts[2] == role and parts[1] != '1':
-            return parts[0]
+        if len(parts) >= 3 and parts[2] == role and parts[1] != '1':
+            return parts + [''] * (5 - len(parts))
     return None
+
+
+def role_pane(run, session, role):
+    """The live pane tagged `role` in session, or None."""
+    row = _role_row(run, session, role)
+    return row[0] if row else None
+
+
+def role_place(run, session, role):
+    """'session:index window · pane %id' for the live pane tagged `role`, so a person can find it; or None."""
+    row = _role_row(run, session, role)
+    if not row:
+        return None
+    return (f"{session}:{row[3]} {row[4]}" if row[3] else session) + f" · pane {row[0]}"
+
+
+def focus_pane(run, pane):
+    """Show pane: its window, then the pane itself (tmux un-zooms a window zoomed on another pane)."""
+    run(['tmux', 'select-window', '-t', pane], timeout=5)
+    run(['tmux', 'select-pane', '-t', pane], timeout=5)
 
 
 def capture(run, pane, lines=200):
@@ -99,11 +119,6 @@ def capture(run, pane, lines=200):
     while clean and not clean[-1]:
         clean.pop()
     return '\n'.join(clean)
-
-
-def send_keys(run, pane, key, literal=False):
-    """One key to pane: a tmux key name (Enter, Escape, C-c, Up) or, literal, text typed as is."""
-    run(['tmux', 'send-keys', '-t', pane] + (['-l'] if literal else []) + [key], timeout=5)
 
 
 def send_prompt(run, pane, text, pause=0.5):

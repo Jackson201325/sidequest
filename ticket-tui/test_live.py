@@ -2,12 +2,14 @@
 from pathlib import Path
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
 from core import Store
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest import runs
+from sidequest.terminal import LaunchResult
 from test_responsive import KeyScreen
 import tui
 
@@ -94,6 +96,53 @@ class LiveTests(unittest.TestCase):
     def test_shift_p_without_a_capture_says_so(self):
         self.app.press("P")
         self.assertIn("No live view", self.app.message)
+
+
+class PlaceAndJumpTests(LiveTests):
+    def test_the_live_heading_names_the_pane(self):
+        self.record()
+        self.app.press("i")
+        self.app.events.put(("live", (self.ticket.key, "worker screen", "tierrewards:6 TRD-725 · pane %24", 0.0)))
+        self.app.drain()
+        self.assertIn("LIVE · tierrewards:6 TRD-725 · pane %24", self.text())
+
+    def jumped(self):
+        deadline = time.monotonic() + 3
+        while self.app.jobs and time.monotonic() < deadline:
+            self.app.drain()
+        self.app.drain()
+
+    def test_w_in_the_ai_tab_goes_to_the_worker_pane(self):
+        self.app.demo = False
+        self.record()
+        self.flow.focused, self.flow.opened = [], []
+        self.flow.focus = lambda role: self.flow.focused.append(role) or LaunchResult(message="Switched to pane")
+        self.flow.open = lambda key, path: self.flow.opened.append(key) or LaunchResult(message="window")
+        self.app.press("i")
+        self.app.press("w")
+        self.jumped()
+        self.assertEqual((self.flow.focused, self.flow.opened), (["crew-worker:" + self.ticket.key], []))
+
+    def test_without_a_worker_pane_w_falls_back_to_the_window(self):
+        self.app.demo = False
+        self.record()
+        self.flow.opened = []
+        self.flow.focus = lambda role: None
+        self.flow.open = lambda key, path: self.flow.opened.append(key) or LaunchResult(message="window")
+        self.app.press("i")
+        self.app.press("w")
+        self.jumped()
+        self.assertEqual(self.flow.opened, [self.ticket.key])
+
+    def test_w_in_a_ticket_lane_still_opens_the_window(self):
+        self.app.demo = False
+        self.record()
+        self.flow.focused, self.flow.opened = [], []
+        self.flow.focus = lambda role: self.flow.focused.append(role)
+        self.flow.open = lambda key, path: self.flow.opened.append(key) or LaunchResult(message="window")
+        self.app.press("w")
+        self.jumped()
+        self.assertEqual((self.flow.focused, self.flow.opened), ([], [self.ticket.key]))
 
 
 if __name__ == "__main__":

@@ -900,3 +900,16 @@ ticket worktree's change since the merge-base with workspace.base_ref (committed
 background job with GIT_OPTIONAL_LOCKS=0, so git diff never refreshes the index; the test checks that the index,
 status and HEAD are unchanged. It never fetches. The pager opens from the loop after the job; long diffs are cut
 at 4000 lines with a note. Verification: bin/check.
+2026-11-18: Removed input mode. It lagged in real use (one tmux send-keys and a pane read per key).
+ticket-tui/test_dialog_keys.py failed first: a second i in the AI tab now only shows the tab and sends nothing.
+y/n (crew.permission_keys, WorkspaceWorkflow.send_key), t and A stay; w opens the pane for real work.
+Verification: bin/check.
+2026-11-18: LIVE and w showed different panes. tests/test_worker_pane.py and ticket-tui/test_live.py failed first.
+w only selected the ticket's window, so it could land on the person's shell or a window zoomed on another pane,
+while LIVE read the crew-worker pane. The capture now names its pane (session:index window · pane %id) in the
+LIVE heading and P, and in the AI tab or AI mode w and Enter select that pane (select-window, select-pane; no
+-Z, so a zoom on another pane ends). No worker pane: the window jump as before. Verification: bin/check.
+2026-11-18: Removed sending to crew panes. ticket-tui/test_no_send.py failed first. t, A, y/n and m are gone, with
+WorkspaceWorkflow.send/send_key, TmuxTerminal.send_text/send_key, tmux.send_keys, crew.permission_keys, run_answer
+and `sidequest crew --message`. The dashboard only reads a worker pane (LIVE, P) and selects it (w, Enter); a test
+makes every former key reach no workflow. Verification: bin/check.

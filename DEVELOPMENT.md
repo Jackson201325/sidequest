@@ -227,14 +227,13 @@ run list, crew --status (a count only) and chat ticket (SKIPPED) leave them out 
 The LIVE box: App.poll_live → App.read_live → WorkspaceWorkflow.capture → TmuxTerminal.capture →
 tmux.capture, every LIVE_EVERY seconds in a thread; the "live" event fills DetailViews.live. App.pager pages
 the help and P's peek.
-t and A: App.tell / App.answer → WorkspaceWorkflow.send → TmuxTerminal.send_text → tmux.send_prompt; answers are
-recorded first by run_answer (sidequest-data questions); a closed pane falls back to run_crew([KEY, --again, --message]).
-Input mode: App.input_mode reads keys with a 200 ms timeout, maps them with pane_key and sends each with
-WorkspaceWorkflow.send_key → TmuxTerminal.send_key → tmux.send_keys; App.dialog_key uses crew.permission_keys.
+The dashboard never sends to a crew pane: t, A, y/n, m and input mode were removed; w and Enter go to the pane.
 AI console: App.ai_group/ai_order/ai_lines/ai_title and draw_pipeline (headers are display lines, the selection
 stays a visible() index); App.ai_fold/ai_compact/ai_activity (z/v/L) are part of view_key; App.ask_manager is m.
 D: App.show_diff → branch_state.diff_lines in a job → the "diff" event sets App.pending_page → the loop opens
 App.pager(styler=diff_style).
+tmux.role_place names a crew pane; WorkspaceWorkflow.capture returns it as the note, and WorkspaceWorkflow.focus
+(TmuxTerminal.focus → tmux.focus_pane) is what App.jump tries first in the AI views.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a
