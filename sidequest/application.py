@@ -41,6 +41,13 @@ class WorkspaceWorkflow:
             return False, 'Sending to a worker needs tmux'
         return (True, '') if sender(role, text) else (False, 'No open worker pane · Space c starts one')
 
+    def send_key(self, role, key, literal=False):
+        """(sent, note): one key the person pressed, sent to a crew pane, or why it was not."""
+        sender = getattr(self.terminal, 'send_key', None)
+        if sender is None:
+            return False, 'Sending to a worker needs tmux'
+        return (True, '') if sender(role, key, literal) else (False, 'No open worker pane · Space c starts one')
+
     def capture(self, role, lines=200):
         """(text, note): the tail of a crew pane, or None and why there is none. Read-only."""
         reader = getattr(self.terminal, 'capture', None)

@@ -883,3 +883,8 @@ WorkspaceWorkflow.send; `A` records the answer with `sidequest-data questions ..
 writer of questions.md) and only then tells the worker. A closed pane offers, or for an answer starts,
 `sidequest crew KEY --again --message ...`; `--message` adds the words to the worker's prompt. Only text the person
 typed is sent; refresh and the LIVE reads send nothing; demo mode sends nothing. Verification: bin/check.
+2026-11-18: Interactive AI phase 3, input mode and dialog keys. tests/test_send_keys.py and ticket-tui/test_input_mode.py
+failed first. In the AI tab or AI mode, i sends every key the person presses to the worker's pane (tmux send-keys;
+Esc included) until Ctrl-]; a closed pane ends it. y/n send the allow or deny option key of a permission dialog,
+only while crew.permission_keys finds one in the pane's last 12 lines ("Do you want" and numbered Yes/No options).
+Nothing is sent without a key press; demo mode sends nothing. Verification: bin/check.

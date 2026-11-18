@@ -229,6 +229,8 @@ tmux.capture, every LIVE_EVERY seconds in a thread; the "live" event fills Detai
 the help and P's peek.
 t and A: App.tell / App.answer → WorkspaceWorkflow.send → TmuxTerminal.send_text → tmux.send_prompt; answers are
 recorded first by run_answer (sidequest-data questions); a closed pane falls back to run_crew([KEY, --again, --message]).
+Input mode: App.input_mode reads keys with a 200 ms timeout, maps them with pane_key and sends each with
+WorkspaceWorkflow.send_key → TmuxTerminal.send_key → tmux.send_keys; App.dialog_key uses crew.permission_keys.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a
