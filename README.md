@@ -564,6 +564,7 @@ environment reads and external programs. It only reads the source.
 | `a/i/p/d/c/m/v/s/f/u` | Activity, AI (the ticket's crew pipeline, a LIVE view of its worker pane in tmux, and the SYNC block; `P` peeks at the pane full screen), Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
 | `i` (in the AI tab or AI mode) | Input mode: every key goes to the worker's tmux pane (Esc too) until `Ctrl-]`; the live pane fills the screen |
 | `y` / `n` (in the AI tab or AI mode) | Allow or deny the permission dialog the live pane shows (they send the dialog's own option keys); they do nothing without a dialog |
+| `D` | The selected ticket's whole change, read-only: `git diff` since the merge-base with the last fetched base (committed and uncommitted), the untracked files, then the patch, paged with + and − lines coloured |
 | `t` / `A` | Tell the selected ticket's crew worker anything (pasted into its tmux pane), or answer one of its open questions (recorded with `sidequest-data questions`, then sent); with the pane closed, the worker starts with your words |
 | `o/O` | Choose or reverse a sort (a box over the dashboard; ✓ marks the current sort); the selected ticket stays selected |
 | `+/-`, `=` | Resize sections or reset the split |

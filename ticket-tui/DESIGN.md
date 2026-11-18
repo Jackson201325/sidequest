@@ -218,3 +218,5 @@ permission dialog the LIVE box shows. Phase 3 of 5.
 2026-11-18: AI mode is a manager's console: grouped rows (Needs you, Working; z unfolds With others and No
 worker), compact by default (v cells), the live pane first in the details, L activity feed, Enter jump, m manager.
 Phase 4 of 5.
+2026-11-18: D pages the selected ticket's whole change (read-only git diff since the merge-base, untracked files).
+Phase 5 of 5.
