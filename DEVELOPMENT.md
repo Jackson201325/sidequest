@@ -231,6 +231,8 @@ t and A: App.tell / App.answer → WorkspaceWorkflow.send → TmuxTerminal.send_
 recorded first by run_answer (sidequest-data questions); a closed pane falls back to run_crew([KEY, --again, --message]).
 Input mode: App.input_mode reads keys with a 200 ms timeout, maps them with pane_key and sends each with
 WorkspaceWorkflow.send_key → TmuxTerminal.send_key → tmux.send_keys; App.dialog_key uses crew.permission_keys.
+AI console: App.ai_group/ai_order/ai_lines/ai_title and draw_pipeline (headers are display lines, the selection
+stays a visible() index); App.ai_fold/ai_compact/ai_activity (z/v/L) are part of view_key; App.ask_manager is m.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a

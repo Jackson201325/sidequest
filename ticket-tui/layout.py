@@ -328,11 +328,11 @@ def tail_columns(width):
     return head, room - 2 - max(ROW_REASON, room * 2 // 5)
 
 
-def pipeline_header(width):
+def pipeline_header(width, compact=False):
     key, cell, state = pipeline_columns(width)
     _, title = tail_columns(width)
     tail = f"{'TITLE':<{title + 2}}→ REASON" if title else "TITLE  → REASON"
-    if width < PIPELINE_NARROW:
+    if compact or width < PIPELINE_NARROW:
         return (f"{'TICKET':<{key - 1}}{'STEP · AGENT':<{PIPELINE_STEP}}{'AGE':>{AGE - 2}}  " + tail)[:width]
     return (f"{'TICKET':<{key - 1}}" + "".join(f"{name:<{cell}}" for name in PIPELINE_STAGES)
             + f"{'AGENT':<{state}}{'AGE':>{AGE - 2}}  " + tail)[:width]
@@ -360,7 +360,7 @@ def row_tail(title, reason, room, title_width):
     return f"{snippet(title, title_width):<{title_width + 2}}→ " + short_reason(reason, room - title_width - 4)
 
 
-def pipeline_row(ticket, record, frame, width, clock, local=None):
+def pipeline_row(ticket, record, frame, width, clock, local=None, compact=False):
     """(glyph, rest) for one AI-mode row; the glyph is coloured by its state."""
     key, cell, state_width = pipeline_columns(width)
     shown = view(ticket, record, local, clock)
@@ -369,7 +369,7 @@ def pipeline_row(ticket, record, frame, width, clock, local=None):
     record = shown.drawn if shown else None
     glyph = "⚠" if shown and shown.warn else runs.glyph(record["state"], frame) if record else " "
     age = runs.age(record.get("updated"), clock) if record else ""
-    if width < PIPELINE_NARROW:
+    if compact or width < PIPELINE_NARROW:
         step = f"{after['step']} · {label}" if after else "no worker"
         head = f"{ticket.key:<{key - 1}}" + agent_cell(step, age, PIPELINE_STEP)
     else:
