@@ -12,7 +12,10 @@
                                     stops when it needs you or is ready; after a ready ship-check it
                                     starts the challenger (crew.challenge_command, default Opus),
                                     which assumes the work is wrong and checks it before you ship
-  sidequest crew --status           every worker's step and state, the ones waiting on you first
+  sidequest crew --status           every worker's step and state, the ones waiting on you first, with
+                                    what the dashboard shows ([shown: ...]) and any ⚠ conflict line;
+                                    tickets hidden in the dashboard (Space h) are left out and named
+  sidequest crew --status --json    the same as JSON: {"workers": [{key, record, view}], "hidden": [...]}
   sidequest crew APP-1 --after-stop the worker's Stop hook: starts the challenger only when ship-check
                                     is ready; always exits 0
 
@@ -22,7 +25,9 @@ In tmux a ticket keeps one worker pane and one challenger pane; a later request 
 pasted into the open pane's agent session instead of a new split ("prompt sent to the open worker pane").
 Workers report through `sidequest-data run`; the dashboard shows it on the card and in AI mode (2).
 Tickets assigned to someone else, in a crew.skip_statuses Jira status (review, QA, Approved, Blocked, Done),
-or whose Jira lookup failed are skipped unless --again; unassigned tickets start. Workers never commit, push, open PRs or post. Exit 0: done; 1: a ticket was skipped; 2: usage or settings.
+or whose Jira lookup failed are skipped unless --again; unassigned tickets start. When Jira or the PR (from
+the last snapshot; no GitHub call) sent the work back and the worker is past implement, it starts again at
+implement with the cause, also in a skipped status. Workers never commit, push, open PRs or post. Exit 0: done; 1: a ticket was skipped; 2: usage or settings.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -40,18 +45,19 @@ from sidequest.project_flag import take
 
 take(sys.argv)
 try:
-    from sidequest import config, crew, runs
+    from sidequest import config, court, crew, hidden, reconcile, runs
 except ValueError as exc:
     raise SystemExit('sidequest crew: ' + str(exc))
 from sidequest.qa import tickets_dir
 from sidequest.skills import DATA
+from sidequest.snapshots import SnapshotStore
+from sidequest.ticket_keys import pr_ticket
 
 SIDEQUEST = shlex.quote(str(ROOT / 'bin' / 'sidequest'))
 MANAGER_WINDOW = 'Crew'
-# Statuses where the ticket is with reviewers, QA or a blocker, not the person; crew.skip_statuses overrides.
-SKIP_STATUSES = ('Ready for Code Review,In Code Review,Code Review,Ready for QA,In QA,Approved,Blocked,Done,'
-                 'Closed,In Review,QA,Testing,In Testing,Ready for Production,Ready to Deploy,Resolved,'
-                 'Ready for Stakeholder Review,In Stakeholder Review,Archived')
+SKIP_STATUSES = court.SKIP_STATUSES
+SNAPSHOTS = config.STATE_DIR / 'snapshots'  # collector.DEFAULT_OUT
+HIDDEN_DB = hidden.DATABASE
 
 
 def jira_ticket(key):
@@ -64,15 +70,7 @@ def jira_ticket(key):
         return None
 
 
-def waiting_reason(ticket, skip_statuses):
-    if not ticket:
-        return "could not read the ticket from Jira"
-    if ticket.get('assignee_ok') is False and ticket.get('assignee') != 'Unassigned':
-        return f"assigned to {ticket.get('assignee') or 'someone else'} in Jira"
-    status = ticket.get('status') or ''
-    if status.casefold() in {s.strip().casefold() for s in skip_statuses.split(',') if s.strip()}:
-        return f"Jira status is {status}; it is with someone else"
-    return None
+waiting_reason = court.waiting_reason
 
 
 def jira_tickets(keys):
@@ -82,8 +80,59 @@ def jira_tickets(keys):
         return dict(zip(keys, pool.map(jira_ticket, keys)))
 
 
-def jira_statuses(keys):
-    return {key: t.get('status') for key, t in jira_tickets(keys).items() if t and t.get('status')}
+def snapshot_prs(keys):
+    """{key: open PRs} from the last published snapshot: read-only, no GitHub call; {} without one."""
+    try:
+        prs = SnapshotStore(SNAPSHOTS).read()['sources'].get('prs', {}).get('open_prs', [])
+    except (OSError, ValueError, AttributeError):
+        return {}
+    known = {key.rsplit('-', 1)[0].upper() for key in keys} | {p.upper() for p in config.get('jira', 'projects', [])}
+    found = {}
+    for pr in prs if isinstance(prs, list) else []:
+        key = pr_ticket(pr, known) if isinstance(pr, dict) else None
+        if key in keys:
+            found.setdefault(key, []).append(pr)
+    return found
+
+
+def shared_view(record, tickets, prs):
+    facts = reconcile.from_jira(tickets.get(record['key']), prs.get(record['key']))
+    return facts, (reconcile.view(facts, record) if facts else None)
+
+
+def status_lines(records, clock, tickets, prs):
+    """runs.table plus what the dashboard shows when Jira or the PR changes it, and the conflict line."""
+    statuses = {key: t.get('status') for key, t in tickets.items() if t and t.get('status')}
+    lines = runs.table(records, clock, statuses)
+    out = []
+    for line, record in zip(lines, records):
+        _, shown = shared_view(record, tickets, prs)
+        if shown and (shown.shown['step'], shown.label) != (record['step'], runs.LABELS[record['state']]):
+            line += f"  [shown: {shown.shown['step']} · {shown.label}]"
+        if shown and shown.conflict:
+            line += "  ⚠ " + shown.conflict
+        out.append(line)
+    return out or lines
+
+
+def status_json(records, tickets, prs, hidden_keys=()):
+    """Workers: the raw run.json record and the shared view (None when Jira failed) for each one.
+    hidden: tickets hidden in the dashboard, left out here; the manager leaves them out everywhere."""
+    result = []
+    for record in records:
+        facts, shown = shared_view(record, tickets, prs)
+        result.append({'key': record['key'], 'record': record, 'view': None if not shown else {
+            'step': shown.shown['step'], 'state': shown.shown['state'], 'label': shown.label,
+            'needs_person': shown.needs_person, 'conflict': shown.conflict, 'rework': shown.rework,
+            'jira_status': facts.status, 'court': facts.court}})
+    return json.dumps({'workers': result, 'hidden': sorted(hidden_keys)}, ensure_ascii=False, indent=2)
+
+
+def rework_line(tickets, prs):
+    def line(key, record):
+        facts = reconcile.from_jira(tickets.get(key), prs.get(key))
+        return reconcile.sent_back(facts, record) if facts else None
+    return line
 
 
 def read_quietly(key):
@@ -209,6 +258,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     parser.add_argument('keys', nargs='*', help='ticket keys such as APP-123, or only their numbers')
     parser.add_argument('--status', action='store_true', help='print every worker and exit')
+    parser.add_argument('--json', action='store_true',
+                        help='with --status: print each worker\'s run.json record and the shared view as JSON')
     parser.add_argument('--again', action='store_true',
                         help='start a worker even when one is recorded as running, or the ticket is with someone else')
     parser.add_argument('--dry-run', action='store_true',
@@ -222,8 +273,16 @@ def main():
     args = parser.parse_args()
     clock = datetime.now(timezone.utc)
     if args.status:
-        records = runs.all_records(tickets_dir())
-        print('\n'.join(runs.table(records, clock, jira_statuses([r['key'] for r in records]))))
+        left_out = hidden.keys(HIDDEN_DB)
+        records = [r for r in runs.all_records(tickets_dir()) if r['key'] not in left_out]
+        keys = [r['key'] for r in records]
+        found, prs = jira_tickets(keys), snapshot_prs(keys)
+        if args.json:
+            print(status_json(records, found, prs, left_out))
+        else:
+            lines = status_lines(records, clock, found, prs)
+            print('\n'.join(lines + ([f"Hidden: {', '.join(sorted(left_out))} (Space h in the dashboard shows them)"]
+                                     if left_out else [])))
         return 0
     from sidequest.start import full_key
     try:
@@ -251,12 +310,12 @@ def main():
     challenger = worker_launcher(flow, config.get('crew', 'challenge_command') or crew.DEFAULT_CHALLENGER, DATA,
                                  'challenger')
     skip = config.get('crew', 'skip_statuses') or SKIP_STATUSES
-    found = {} if args.again else jira_tickets(keys)
+    found, prs = jira_tickets(keys), snapshot_prs(keys)
     try:
         lines, skipped = crew.dispatch(keys, find_worktree, tickets_dir(), launch, DATA,
                                        clock.isoformat(timespec='seconds'), args.again, args.dry_run,
                                        waiting=lambda key: waiting_reason(found.get(key), skip),
-                                       challenger=challenger, alive=pane_alive(flow))
+                                       challenger=challenger, alive=pane_alive(flow), rework=rework_line(found, prs))
     except RuntimeError as exc:
         print('sidequest crew: ' + str(exc), file=sys.stderr)
         return 0 if args.after_stop else 1

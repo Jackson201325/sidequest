@@ -13,8 +13,14 @@ plans or tests yourself, and do not run tests or book the app.
 ## 1. Read the whole state
 Read these sources. They are independent, so one failure does not stop the others; say
 which source failed and why.
-- Workers: `{{SIDEQUEST_HOME}}/bin/sidequest crew --status`, and `{{SIDEQUEST_DATA}} run list --json`
-  for each worker's history.
+- Workers: `{{SIDEQUEST_HOME}}/bin/sidequest crew --status --json`. Each worker has its raw run.json
+  `record` and the shared `view` (Jira, the PR and run.json together, the same rule as the dashboard).
+  Report from `view`: its step, label, `needs_person`, `rework` and `conflict`. A `view` of null means
+  Jira could not be read; say so and use the record. `{{SIDEQUEST_DATA}} run list --json` gives each
+  worker's history.
+- Hidden tickets: the `hidden` list in that JSON holds tickets the user hid in the dashboard. Leave them
+  out of everything: the report, the snapshot's tickets, suggestions and starts. Start one only when the
+  user names it.
 - Tickets: `{{SIDEQUEST_DATA}} snapshot --json`: lane, status, whose turn, PRs and CI.
 - For each ticket with a worker or in progress: `{{SIDEQUEST_DATA}} questions KEY list`,
   plan.md in the ticket folder (ticked criteria and the Updates section) and
@@ -41,10 +47,13 @@ challenge, then qa-review again. Start the next step yourself; do not wait for t
   or a worker or challenger whose pane is gone: `crew KEY --again`. It continues from its step.
 - A ready ship-check with no challenger working: `crew KEY`.
 - A ready challenge on a ticket with an open PR: `crew KEY --again` for qa-review.
+- A view with `rework` true (Jira or the PR sent the work back; the line is in `conflict`): `crew KEY`.
+  The worker starts again at implement with that cause and reads the feedback first.
+- A `conflict` that says "conflicts with main": tell the user; the worker or the user updates the branch.
 Never ask the user what to do next. Stop and tell the user only when a ticket needs them: an open
 question, a permission or credential, a decision outside the plan, a failure no worker can fix,
 shipping (the user runs sidequest-ship), or a ticket without its own worktree. Before `--again`,
-check `crew --status`, so you never start a second worker on a ticket that is working.
+check `crew --status --json`, so you never start a second worker on a ticket that is working.
 
 Other actions:
 - Start workers: `{{SIDEQUEST_HOME}}/bin/sidequest crew KEY...`. Preview first with `--dry-run`

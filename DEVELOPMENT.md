@@ -209,6 +209,18 @@ record's ready step has the same "change" as the last finished qa-review. runs.a
 ticket has an open PR, except a failed step, which stays where it failed.
 sidequest/court.py owns the court rule (infer) and the Jira stage map (ALIASES, REWORK, STAGES, stage);
 ticket-tui/core.py and workflow.py import them, so the crew can share one rule (specs/state-sync.md).
+It also holds ownership/next_owner and the crew's skip rule (SKIP_STATUSES, waiting_reason).
+sidequest/reconcile.py merges run.json with Jira and the PR: view(ticket, record) gives the shown step,
+label, quiet glyph state, row reason, rank and needs_person; layout, tui and detail_views use it.
+reconcile.rework/sent_back add the backward rule: work sent back while the worker is past implement sets
+View.rework (shown at implement, ⚠) and View.conflict (the row reason, the card note, a details line).
+reconcile.merge_conflict reads the PR's `mergeable`, else branch_state's merge_conflict (merge-tree into a
+temporary object folder) against workspace.base_ref; View.warn draws ⚠. idle_reason covers no worker.
+The `i AI` detail tab reuses DetailViews.agent_rows, which adds the SYNC block (sync_lines).
+bin/sidequest-crew.py builds the same view with reconcile.from_jira and snapshot_prs (the last snapshot);
+crew.dispatch(rework=...) restarts at implement. sidequest/hidden.py reads the dashboard's "@hidden"
+keys read-only, so `crew --status` and the manager leave hidden tickets out.
+Lane rows draw App.agent_glyph in layout's "agent" column; App.list_title adds the shared "need you" count.
 sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude Code workers get
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. PostToolUse ("hook tool") only clears the waiting state a

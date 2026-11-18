@@ -198,4 +198,14 @@ whose turn, a conflict line and the next action for AI mode, the lanes, the card
 It adds the missing backward rule: rework in Jira or the PR moves a past-implement worker back to implement
 with ⚠. Unresolved threads alone follow the Jira status. A conflict line shows only for rework
 against the worker or a merge conflict with main (GitHub mergeable first, else merge-tree against the last
-fetched origin/main). See ../specs/state-sync.md. Step 1 is done: infer and the stage map live in sidequest/court.py.
+fetched origin/main). See ../specs/state-sync.md. Steps 1-2 are done: sidequest/court.py
+(infer, stage map, ownership, crew skip rule) and sidequest/reconcile.py (view) hold today's rules.
+Step 3 (rework) is done: a worker past implement on work sent back shows ⚠ rework at implement and the conflict line.
+Step 4 is done: ⚠ merge conflict (GitHub mergeable, else merge-tree against the last fetched base, read-only), and
+In Dev rows without a worker say "start (Space c)".
+2026-11-18: The details panel has an AI tab (i) in every lane: the ticket's pipeline, history and a SYNC block
+(Jira · Worker · Shown). AI mode stays the all-workers overview.
+Step 5 is done: Space c (sidequest crew) restarts rework at implement; hidden tickets stay out of the manager.
+Step 6 is done: every lane row starts with its worker's glyph (⚠, spinner, ●, ✓, ✗, ◌ or blank) after the lane
+symbol, and the tickets title says "✦ N need you" with the AI mode rule; hidden tickets never count.
+Step 7 is done: a working worker on a ticket Jira calls done shows "Jira is done; the worker still runs".

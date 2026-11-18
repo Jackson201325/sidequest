@@ -31,6 +31,14 @@ def stage(status):
     return ALIASES.get(normalise(status))
 
 
+def stage_index(ticket):
+    """The stage from the Jira status, else from PR evidence (a draft PR: Build, another PR: Review)."""
+    index = stage(ticket.status)
+    if index is None and ticket.prs:
+        return 1 if any(p.get("wip") for p in ticket.prs) else 2
+    return index
+
+
 def infer(ticket):
     status = ticket.status.casefold()
     prs = ticket.prs
@@ -86,3 +94,38 @@ def infer(ticket):
         return "me", "Continue implementation", f"Jira assigns this ticket to you ({ticket.status})"
     return "unknown", "Clarify who has the next action", "Missing assignment or handoff evidence"
 
+
+def next_owner(ticket):
+    return ownership(ticket)[0]
+
+
+def ownership(ticket):
+    if ticket.court == "me":
+        return "You", "Jira assignment or actionable PR feedback"
+    if ticket.court == "unknown":
+        return "Needs clarification", "Next owner is not established"
+    if ticket.court == "done":
+        return "No next owner", "Ticket is complete in Jira"
+    if ticket.assignee not in ("Unknown", "Unassigned", "") and ticket.assigned_me is not True:
+        return ticket.assignee, "Jira assignee; next ownership inferred"
+    if ticket.assigned_me is True or stage_index(ticket) == 2:
+        reviewers = sorted({r for p in ticket.prs for r in p.get("requested_reviewers", [])})
+        if reviewers:
+            return ", ".join(reviewers), "GitHub reviewer request"
+    return "Someone else (name unknown)", "Next owner is not confirmed"
+
+
+# Statuses where the ticket is with reviewers, QA or a blocker, not the person; crew.skip_statuses overrides.
+SKIP_STATUSES = ",".join(sorted(name for name, index in ALIASES.items() if index >= 2) + ["blocked"])
+
+
+def waiting_reason(ticket, skip_statuses):
+    """Why the crew must not start a worker without --again, or None. ticket is `sidequest-data ticket --json`."""
+    if not ticket:
+        return "could not read the ticket from Jira"
+    if ticket.get('assignee_ok') is False and ticket.get('assignee') != 'Unassigned':
+        return f"assigned to {ticket.get('assignee') or 'someone else'} in Jira"
+    status = ticket.get('status') or ''
+    if status.casefold() in {s.strip().casefold() for s in skip_statuses.split(',') if s.strip()}:
+        return f"Jira status is {status}; it is with someone else"
+    return None

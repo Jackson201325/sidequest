@@ -12,14 +12,15 @@ from pathlib import Path
 from core import now, parse_time
 from activity import ticket_activity
 import branch_state
-from layout import EVENT_INDENT, crew_label, handed_off, relative, shown_record, stop_reason, timeline_rows
+from layout import EVENT_INDENT, relative, timeline_rows
 from plan_document import document_views, meeting_sections
 from sorting import last_commit
 from workflow import next_owner, ownership, stage_context, workflow_path, workflow_strip
 from worklog import daily_summary
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import questions, runs
+from sidequest import court, questions, runs
+from sidequest.reconcile import crew_label, handed_off, stop_reason, view
 
 HEADING_MARK = "\x00"  # plan_document's heading marker; never shown
 
@@ -89,6 +90,8 @@ class DetailViews:
             return rows + self.standup_rows(standup() if standup else [])
         if not ticket:
             return rows + plain("No tickets in this view.", "Press r to refresh, / to search, or 1 for All.")
+        if tab == "AI":
+            return rows + self.agent_rows(ticket, plans)
         if tab in ("Plan", "Updates"):
             return rows + self.plan_rows(ticket, tab, plans)
         if tab == "Questions":
@@ -283,14 +286,24 @@ class DetailViews:
         if not record:
             return []
         clock = now()
-        shown = runs.after_ship(record) if ticket.prs else record
-        parts = [shown["step"], crew_label(ticket, shown), runs.age(record.get("updated"), clock)]
-        note = stop_reason(record, theirs=True) if handed_off(ticket, shown) else record.get("note")
-        return ["Agent " + runs.glyph(shown_record(ticket, record)["state"], self.frame) + " " + " · ".join(
-            parts + ([note] if note else []))]
+        shown = view(ticket, record, self.branch_states.get(ticket.key), clock)
+        parts = [shown.shown["step"], shown.label, runs.age(record.get("updated"), clock)]
+        note = (shown.conflict or (stop_reason(record, theirs=True) if shown.theirs else record.get("note")))
+        glyph = "⚠" if shown.warn else runs.glyph(shown.drawn["state"], self.frame)
+        return ["Agent " + glyph + " " + " · ".join(parts + ([note] if note else []))]
 
     def crew_records(self, plans):
         return [r for r in (self.run_record(p.parent.name, plans) for p in self.run_paths(plans)) if r]
+
+    @staticmethod
+    def sync_lines(ticket, record, shown, clock):
+        """Jira, the worker and what the dashboard shows, one line each, so a disagreement is visible."""
+        index = court.stage_index(ticket)
+        turn = {"me": "your turn", "done": "done", "unknown": "turn unclear"}.get(
+            ticket.court, "with " + court.next_owner(ticket))
+        return (f"Jira    {ticket.status} ({court.STAGES[index] if index is not None else 'unmapped'}, {turn})",
+                f"Worker  {record['step']} · {runs.LABELS[record['state']]} · {runs.age(record.get('updated'), clock)}",
+                f"Shown   {shown.shown['step']} · {shown.label}")
 
     def agent_rows(self, ticket, plans):
         """AI mode: one ticket's whole crew story, newest change first."""
@@ -308,8 +321,12 @@ class DetailViews:
                     and not handed_off(ticket, record) else "plain")]
         theirs = bool(handed_off(ticket, record))
         reason = stop_reason(record, theirs=theirs) or (None if theirs else record.get("note"))
+        shown = view(ticket, record, self.branch_states.get(ticket.key), clock)
+        if shown.conflict:
+            rows.append(Row("⚠ " + shown.conflict, "current"))
         if reason:
             rows.append(Row("→ " + reason))
+        rows += [Row(""), Row("SYNC", "heading")] + plain(*self.sync_lines(ticket, record, shown, clock))
         rows += plain("", questions_line,
                       "Answer the worker in its window (w).  Restart it: sidequest crew " + ticket.key + " --again",
                       "Ask the manager about every ticket: sidequest crew")

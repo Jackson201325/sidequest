@@ -27,11 +27,12 @@ from sidequest.application import build_workflow
 from core import Store, Ticket, now, parse_time, rank, tickets_from
 from sidequest.environments import fetch_environments
 from sidequest.ticket_keys import branch_keys, is_key, linked_ticket
+from sidequest import reconcile
 from sidequest.worktrees import parse_worktrees
 from worklog import collect_worklog
 from workflow import stage_context
 from sorting import DATE_SORTS, SORT_MODES, activity_date, last_commit, ordered
-from layout import (EVENT_INDENT, HEAVY, LIGHT, TONE, border, card, columns, lane_tab, menu_box, handed_off, pipeline_header, pipeline_row, pr_glyph_offset,
+from layout import (EVENT_INDENT, HEAVY, LIGHT, TONE, border, card, columns, lane_tab, menu_box, pipeline_header, pipeline_row, pr_glyph_offset,
                     relative, scroll_label, table_header, table_row, panel_rects)
 import standup
 import branch_state
@@ -42,7 +43,7 @@ WORKFLOW = Path(__file__).resolve().parents[1]
 ROOT = Path(config.workspace_repository() or WORKFLOW).expanduser().resolve()
 VIEWS = ["All", "AI", "In Dev", "Needs me", "Waiting", "Clarify", "Hidden"]
 # Right-pane views: key, tab label, internal name.
-TABS = [("a", "Activity", "Activity"), ("p", "Plan", "Plan"), ("d", "Updates", "Updates"),
+TABS = [("a", "Activity", "Activity"), ("i", "AI", "AI"), ("p", "Plan", "Plan"), ("d", "Updates", "Updates"),
         ("c", "Questions", "Questions"), ("m", "Meetings", "Meetings"), ("v", "Overview", "Overview"),
         ("s", "Work log", "Work log"), ("f", "Flow", "Workflow"), ("u", "Standup", "Standup")]
 TAB_KEYS = {key: name for key, _, name in TABS}
@@ -726,25 +727,34 @@ class App:
             rows.sort(key=lambda t: order[t.key])
         return [t for t in rows if self.query.casefold() in f"{t.key} {t.title} {t.status} {t.action}".casefold()]
 
+    def ai_view(self, ticket):
+        return reconcile.view(ticket, self.views.run_record(ticket.key, PLANS), self.views.branch_states.get(ticket.key))
+
     def ai_record(self, ticket):
-        record = self.views.run_record(ticket.key, PLANS)
-        return runs.after_ship(record) if record and ticket.prs else record
+        shown = self.ai_view(ticket)
+        return shown.shown if shown else None
 
     def ai_rank(self, ticket):
         """The person's turn first; a worker waiting on someone else sorts after the busy ones."""
-        record = self.ai_record(ticket)
-        if not record:
-            return len(runs.ORDER) + 1
-        return len(runs.ORDER) if handed_off(ticket, record) else runs.ORDER[record["state"]]
+        shown = self.ai_view(ticket)
+        return shown.rank if shown else len(runs.ORDER) + 1
 
-    def ai_needs_you(self, rows=None, shown=None):
+    def ai_needs_you(self, rows=None, views=None):
         rows = self.visible() if rows is None else rows
-        shown = shown or {t.key: self.ai_record(t) for t in rows}
-        return sum(self.needs_person(t, shown[t.key]) for t in rows)
+        views = views or {t.key: self.ai_view(t) for t in rows}
+        return sum(bool(views[t.key] and views[t.key].needs_person) for t in rows)
 
-    @staticmethod
-    def needs_person(ticket, record):
-        return bool(record) and record["state"] in ("waiting", "failed", "ready") and not handed_off(ticket, record)
+    def agent_glyph(self, ticket):
+        """One character for the ticket's worker in a lane row: ⚠, its state's glyph, or blank."""
+        shown = self.ai_view(ticket)
+        if not shown:
+            return " "
+        return "⚠" if shown.warn else runs.glyph(shown.drawn["state"], self.views.frame)
+
+    def list_title(self, rows):
+        needs = self.ai_needs_you(self.lane_rows("AI"))
+        return (f"Tickets {len(rows)}" + (f" · ✦ {needs} need you" if needs else "")
+                + (f"  /{self.query}" if self.query else ""))
 
     def selected(self):
         rows = self.visible()
@@ -918,11 +928,7 @@ class App:
 
     def animating(self):
         """True while an agent shown on screen is active, so its glyph keeps moving."""
-        if self.view == "AI":
-            records = [self.views.run_record(t.key, PLANS) for t in self.visible()]
-        else:
-            selected = self.selected()
-            records = [self.views.run_record(selected.key, PLANS)] if selected else []
+        records = [self.views.run_record(t.key, PLANS) for t in self.visible()]
         return any(record and record["state"] in runs.ACTIVE for record in records)
 
     def details(self, ticket):
@@ -1065,8 +1071,8 @@ class App:
         inner_w, frame = list_w - 2, self.views.frame
         records = {t.key: self.views.run_record(t.key, PLANS) for t in rows}
         active = [r for r in records.values() if r]
-        shown = {t.key: runs.after_ship(records[t.key]) if records[t.key] and t.prs else records[t.key] for t in rows}
-        needs = self.ai_needs_you(rows, shown)
+        views = {t.key: reconcile.view(t, records[t.key], self.views.branch_states.get(t.key), clock) for t in rows}
+        needs = self.ai_needs_you(rows, views)
         working = sum(r["state"] == "working" for r in active)
         count = lambda n, word: f"{n} {word}" + ("" if n == 1 else "s")
         title = (f"✦ AI pipeline · {count(len(rows), 'ticket')} · {count(len(active), 'worker')} · {needs} need you"
@@ -1078,9 +1084,10 @@ class App:
         for i, item in enumerate(rows[self.offset:self.offset + capacity], self.offset):
             y = top + 2 + (i - self.offset)
             record = records[item.key]
-            glyph, rest = pipeline_row(item, record, frame, inner_w - 2, clock)
+            glyph, rest = pipeline_row(item, record, frame, inner_w - 2, clock, self.views.branch_states.get(item.key))
             sel = (curses.A_REVERSE if list_active else curses.A_UNDERLINE) if i == self.index else 0
-            tone = (curses.A_DIM if not record else self.style("Waiting") if handed_off(item, shown[item.key])
+            tone = (curses.A_DIM if not record else self.style("Needs me") if views[item.key].warn
+                    else self.style("Waiting") if views[item.key].theirs
                     else self.style(tones.get(record["state"])))
             self.put(y, 1, glyph, (sel or tone) | curses.A_BOLD, 1)
             self.put(y, 2, " " + rest, sel | (0 if record else curses.A_DIM), inner_w - 1)
@@ -1126,7 +1133,7 @@ class App:
         list_rect, preview_rect = view.list_rect, view.preview_rect
         if list_rect:
             top, _, panel_h, list_w = list_rect
-            title = f"Tickets {len(rows)}" + (f"  /{self.query}" if self.query else "")
+            title = self.list_title(rows)
             inner_w = list_w - 2
             with_when = self.sort_mode in DATE_SORTS
             cols = columns(inner_w, with_when)
@@ -1142,7 +1149,7 @@ class App:
                 y = top + 2 + (i - self.offset)
                 selected = i == self.index
                 when = relative(activity_date(item, self.sort_mode, self.evidence.worklog), clock) if with_when else ""
-                glyph, rest = table_row(item, cols, when)
+                glyph, rest = table_row(item, cols, when, self.agent_glyph(item))
                 # Selection is solid while the list has the keys, underlined while the preview does.
                 sel = (curses.A_REVERSE if list_active else curses.A_UNDERLINE) if selected else 0
                 self.put(y, 1, glyph, (sel or self.style(item.lane)) | bold, inner_w)
@@ -1302,6 +1309,8 @@ class App:
                  "  + / -         Grow / shrink ticket section   =       Reset 30/70 split (size is remembered)",
                  "  1, 3..6       All / In Dev / Needs me / Waiting / Clarify",
                  "  2             ✦ AI mode: every ticket's crew pipeline, Blocked hidden; rows say why a stopped pipeline stopped; details show its worker",
+                 "                ⚠ rework: Jira or the PR sent the work back while the worker is past implement",
+                 "                ⚠ merge conflict: the branch conflicts with main (GitHub, else the last fetched base)",
                  "  7             ⊘ Hidden: tickets you hid with Space h; Space h there shows one again",
                  "  /             Filter while typing (Enter keeps)  Esc  Clear filter, back to list",
                  "",
@@ -1312,7 +1321,7 @@ class App:
                  "  a Activity (Jira + GitHub events only; opens first)   p Plan (tickets/DEMO-###/plan.md)",
                  "  d Updates (progress and recorded results)   v Overview",
                  "  c Questions (decision record: sidequest-data questions)   m Meetings (meetings.md)",
-                 "  s Work log   f Flow   u Standup (y copies it)",
+                 "  i AI (crew pipeline + SYNC: Jira, worker, shown)   s Work log   f Flow   u Standup (y copies it)",
                  "  The card on top: lane · stage · whose turn · waiting; PR + CI; dates; local branch; → next step.",
                  "  Activity marks: ✓ approved ✗ changes requested ✎ comment • commit → moved ⇄ assigned ↻ updated (a bare",
                  "  'updated' stamp doesn't say what changed).",
@@ -1320,7 +1329,7 @@ class App:
                  "OPEN  (press Space, then)",
                  "  j Jira   o PR   w worktree shell   s agent workflows / custom prompt",
                  "  n create/reuse the ticket worktree (fix/ for Bugs) and open it: its tmux window, else a shell",
-                 "  c start (or restart) the ticket's crew worker   C open the crew manager (sidequest crew)",
+                 "  c start (or restart) the ticket's crew worker; ⚠ rework restarts it at implement   C open the crew manager",
                  "  x clean: archive the ticket's worker record (run.json → run.archived.json); AI mode drops it",
                  "  h hide the ticket from every lane and AI mode (7 Hidden lists them), or unhide it there",
                  "  M meeting: ticket (loads its notes) or general; meeting.command in a pane below; summary in m Meetings",
@@ -1441,7 +1450,7 @@ class App:
                 elif key in ("l", "L"):
                     rows = self.visible()
                     direction = 1 if key == "l" else -1
-                    wanted = ((lambda t: self.needs_person(t, self.ai_record(t))) if self.view == "AI" else
+                    wanted = ((lambda t: bool(self.ai_view(t) and self.ai_view(t).needs_person)) if self.view == "AI" else
                               (lambda t: t.lane in ("Needs me", "Clarify") or t.age >= self.stale_days))
                     for step in range(1, len(rows) + 1):
                         i = (self.index + direction * step) % len(rows)

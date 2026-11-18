@@ -17,7 +17,7 @@ def gh_output(args):
 
 def list_open_prs(limit=100, *, include_activity=False):
     fields = ('number,title,url,isDraft,reviewDecision,statusCheckRollup,updatedAt,headRefName,'
-              'headRefOid,createdAt,isCrossRepository,reviewRequests')
+              'headRefOid,createdAt,isCrossRepository,reviewRequests,mergeable')
     raw = gh_output(['gh', 'pr', 'list', '--repo', GITHUB_REPO, '--author',
                        tr.configured_author(), '--state', 'open', '--json', fields, '--limit', str(limit)])
     try:
@@ -205,6 +205,7 @@ def enrich_pr(pr: dict, *, include_threads: bool, include_activity: bool = False
         "is_cross_repository": pr.get("isCrossRepository", False),
         "wip": title.startswith("[WIP]") or bool(pr.get("isDraft")),
         "review_decision": pr.get("reviewDecision") or "",
+        "mergeable": pr.get("mergeable") or "",
         "ci": ci_summary(pr.get("statusCheckRollup")),
         "requested_reviewers": reviewers_from(pr),
         "ticket": pr_ticket({"title": title, "branch": pr.get("headRefName")}, config.get("jira", "projects", [])),

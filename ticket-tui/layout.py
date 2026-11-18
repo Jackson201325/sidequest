@@ -9,10 +9,11 @@ from pathlib import Path
 import re
 import sys
 
-from workflow import ALIASES, STAGE_LABELS, next_owner, stage_context
+from workflow import STAGE_LABELS, next_owner, stage_context
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest import runs
+from sidequest.reconcile import crew_label, handed_off, quiet, shown_record, stop_reason, view, idle_reason  # noqa: F401
 
 # Lane glyphs: filled = your move, empty = waiting, ? = unclear.
 LANE_GLYPH = {"Needs me": "●", "Waiting": "○", "Clarify": "?", "Done": "✓"}
@@ -94,7 +95,7 @@ def columns(width, with_when=False):
     fits), and every remaining column goes to the title so the row fills the panel.
     Narrower terminals drop Status, then Turn.
     """
-    cols = {"glyph": 2, "key": 10, "stage": 14, "turn": 12, "pr": 9, "age": 7, "when": 6 if with_when else 0}
+    cols = {"glyph": 2, "agent": 2, "key": 10, "stage": 14, "turn": 12, "pr": 9, "age": 7, "when": 6 if with_when else 0}
     for drop in ("stage", "turn"):
         if width - sum(cols.values()) >= 24:
             break
@@ -116,15 +117,15 @@ def cell(text, size, right=False):
 
 
 def table_header(cols):
-    return "".join([cell("", cols["glyph"]), cell("KEY", cols["key"]), cell("TITLE", cols["title"]),
+    return "".join([cell("", cols["glyph"]), cell("", cols["agent"]), cell("KEY", cols["key"]), cell("TITLE", cols["title"]),
                     cell("STATUS", cols["stage"]), cell("TURN", cols["turn"]), cell("PR", cols["pr"]),
                     cell("WAIT", cols["age"], True), cell("WHEN", cols["when"], True)])
 
 
-def table_row(ticket, cols, when=""):
-    """(glyph, rest): key and title first, then the workflow fields."""
+def table_row(ticket, cols, when="", agent=" "):
+    """(glyph, rest): the worker's glyph, key and title first, then the workflow fields."""
     glyph = cell(LANE_GLYPH.get(ticket.lane, " "), cols["glyph"])
-    rest = "".join([cell(ticket.key, cols["key"]), cell(ticket.title, cols["title"]),
+    rest = "".join([cell(agent, cols["agent"]), cell(ticket.key, cols["key"]), cell(ticket.title, cols["title"]),
                     cell(stage_label(ticket, cols["stage"]), cols["stage"]), cell(turn_label(ticket), cols["turn"]),
                     cell(pr_label(ticket), cols["pr"]), cell(ticket.wait_label, cols["age"], True),
                     cell(when, cols["when"], True)])
@@ -274,7 +275,7 @@ def lane_tab(index, view, count, active, compact):
 
 def pr_glyph_offset(cols):
     """Column of the CI glyph inside a table row's `rest` part (after the lane glyph)."""
-    return cols["key"] + cols["title"] + cols["stage"] + cols["turn"]
+    return cols["agent"] + cols["key"] + cols["title"] + cols["stage"] + cols["turn"]
 
 
 PIPELINE_STAGES = ("START", "IMPLEMENT", "QA-LOCAL", "SHIP-CHECK", "CHALLENGE", "QA-REVIEW")
@@ -287,7 +288,11 @@ def pipeline_cells(record, frame, width):
     for index in range(len(runs.STEPS)):
         if record is None or index > current:
             cell = "·"
-        elif index < current or record["state"] == "ready":
+        elif index < current:
+            cell = "✓" + "━" * (width - 2)
+        elif record.get("warn"):
+            cell = "⚠"
+        elif record["state"] == "ready":
             cell = "✓" + "━" * (width - 2)
         elif record["state"] == "working":
             cell = runs.glyph("working", frame) + "━" * (frame % max(1, width - 3)) + "▶"
@@ -338,53 +343,6 @@ def agent_cell(label, age, width):
     return f"{snippet(label, width - 2):<{width}}{age:>{AGE - 2}}  "
 
 
-def handed_off(ticket, record):
-    """Who has a "waiting" or "ready" ticket when Jira or the PR says it is not the person's turn, else None.
-    The worker's run.json only knows its own steps; review, QA and other assignees live in the ticket."""
-    if not record or record["state"] not in ("waiting", "ready") or ticket.court == "me":
-        return None
-    if ticket.court == "done":
-        return "done in Jira"
-    if ticket.court == "them":
-        return "with " + next_owner(ticket)
-    if ALIASES.get(" ".join(ticket.status.casefold().replace("_", " ").split())) in (2, 3, 4):
-        return "Jira: " + ticket.status
-    return None
-
-
-def crew_label(ticket, record):
-    return handed_off(ticket, record) or runs.LABELS[record["state"]]
-
-
-def shown_record(ticket, record):
-    """The record AI mode shows: past ship-check with an open PR; a handed-off wait does not blink."""
-    return quiet(ticket, runs.after_ship(record) if ticket.prs else record)
-
-
-def quiet(ticket, record):
-    if record and record["state"] == "waiting" and handed_off(ticket, record):
-        return dict(record, state="queued", handed_off=True)
-    return record
-
-
-def stop_reason(record, shipped=False, theirs=False):
-    """Why the worker's pipeline is not moving, or None while it works or waits in the queue.
-    shipped: an open PR moves the shown pipeline to qa-review (runs.after_ship).
-    theirs: the ticket is with someone else (handed_off), so only the worker's own note is a reason;
-    the hook's "waits for you" and the hint to open the worker would be wrong."""
-    if not record:
-        return None
-    shown = runs.after_ship(record) if shipped else record
-    if shown["state"] in ("working", "queued"):
-        return None
-    if shown["step"] != record["step"]:
-        return "PR open; qa-review has not run"
-    note = record.get("note")
-    if theirs:
-        return note if note and note not in runs.HOOK_NOTES.values() else None
-    return note or f"{shown['state']} without a note; open the worker (w)"
-
-
 def short_reason(reason, limit=ROW_REASON):
     """The first clause of a stop reason, short enough for a list row; the details show it whole."""
     text = ROW_NOTES.get(reason, reason)
@@ -402,16 +360,14 @@ def row_tail(title, reason, room, title_width):
     return f"{snippet(title, title_width):<{title_width + 2}}→ " + short_reason(reason, room - title_width - 4)
 
 
-def pipeline_row(ticket, record, frame, width, clock):
+def pipeline_row(ticket, record, frame, width, clock, local=None):
     """(glyph, rest) for one AI-mode row; the glyph is coloured by its state."""
     key, cell, state_width = pipeline_columns(width)
-    after = runs.after_ship(record) if record and ticket.prs else record
-    reason = stop_reason(record, bool(ticket.prs), bool(handed_off(ticket, after)))
-    if after and after["state"] == "ready":
-        reason = None
-    label = crew_label(ticket, after) if after else ""
-    record = quiet(ticket, after)
-    glyph = runs.glyph(record["state"], frame) if record else " "
+    shown = view(ticket, record, local, clock)
+    after, reason = (shown.shown, shown.reason) if shown else (None, idle_reason(ticket))
+    label = shown.label if shown else ""
+    record = shown.drawn if shown else None
+    glyph = "⚠" if shown and shown.warn else runs.glyph(record["state"], frame) if record else " "
     age = runs.age(record.get("updated"), clock) if record else ""
     if width < PIPELINE_NARROW:
         step = f"{after['step']} · {label}" if after else "no worker"

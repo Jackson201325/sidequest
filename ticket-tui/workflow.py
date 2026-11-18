@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from sidequest.court import ALIASES, REWORK, STAGES  # noqa: F401
+from sidequest.court import ALIASES, REWORK, STAGES, next_owner, ownership  # noqa: F401
 
 STAGE_LABELS = ("Not started", "Implementation", "Code review", "QA testing", "Approved", "Done")
 
@@ -77,23 +77,3 @@ def workflow_path(ticket):
     return [f"{i + 1}. {label}" + ("   YOU ARE HERE" if i == index else
             "   (earlier)" if index is not None and i < index else
             "   (later)" if index is not None else "") for i, label in enumerate(STAGE_LABELS)]
-
-
-def next_owner(ticket):
-    return ownership(ticket)[0]
-
-
-def ownership(ticket):
-    if ticket.court == "me":
-        return "You", "Jira assignment or actionable PR feedback"
-    if ticket.court == "unknown":
-        return "Needs clarification", "Next owner is not established"
-    if ticket.court == "done":
-        return "No next owner", "Ticket is complete in Jira"
-    if ticket.assignee not in ("Unknown", "Unassigned", "") and ticket.assigned_me is not True:
-        return ticket.assignee, "Jira assignee; next ownership inferred"
-    if ticket.assigned_me is True or stage_context(ticket)["index"] == 2:
-        reviewers = sorted({r for p in ticket.prs for r in p.get("requested_reviewers", [])})
-        if reviewers:
-            return ", ".join(reviewers), "GitHub reviewer request"
-    return "Someone else (name unknown)", "Next owner is not confirmed"

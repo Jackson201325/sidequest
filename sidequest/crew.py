@@ -49,7 +49,10 @@ def challenge_due(record):
     return bool(record) and record.get("step") == "ship-check" and record.get("state") == "ready"
 
 
-def first_step(record, has_plan):
+def first_step(record, has_plan, rework=None):
+    """The step a worker starts at. rework (reconcile.sent_back's line): the work came back, so implement."""
+    if rework:
+        return "implement"
     if record and record.get("step") in runs.STEPS:
         if record.get("state") == "ready" and record["step"] in ("ship-check", "challenge"):
             return runs.STEPS[runs.STEPS.index(record["step"]) + 1]
@@ -90,8 +93,8 @@ def challenge_prompt(key, record, data):
     ])
 
 
-def worker_prompt(key, record, data, has_plan=False):
-    step = first_step(record, has_plan)
+def worker_prompt(key, record, data, has_plan=False, rework=None):
+    step = first_step(record, has_plan, rework)
     if step == "challenge":
         return challenge_prompt(key, record, data)
     report = f"{data} run {key} set"
@@ -167,7 +170,15 @@ def worker_prompt(key, record, data, has_plan=False):
         "as it is, even when that workflow says to move it. Never push or "
         "force-push. The person ships with sidequest-ship.",
     ]
-    if record:
+    if record and rework:
+        lines += ["", f"The work came back: {rework}. The run is at step {record['step']}, state {record['state']}. "
+                  f"Read `{data} run {key} show`, the plan's Updates, the questions and `git status` first. "
+                  "Then run the sidequest-feedback workflow to read every review thread, PR comment and Jira "
+                  "comment that sent the work back; draft replies for the person, never post them. "
+                  f"An open PR does not move you to qa-review this time, and do not skip implement when "
+                  f"`{data} run {key} ran implement` exits 0: the feedback is new. Fix it with a failing test "
+                  "first, then go through the rest of the list again. Continue from implement."]
+    elif record:
         note = f" Its note: {record['note']}." if record.get("note") else ""
         lines += ["", f"This ticket already has a run: step {record['step']}, state {record['state']}.{note} "
                   f"Read `{data} run {key} show`, the plan's Updates, the questions and `git status` first. "
@@ -183,12 +194,14 @@ AGAIN_HINT = "use --again to start it anyway"
 
 
 def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_run=False, waiting=None,
-             challenger=None, alive=None):
+             challenger=None, alive=None, rework=None):
     """Start a worker for each ticket that has its own worktree. Returns (lines, any skipped).
     waiting(key) gives a reason the ticket is with someone else (review, QA, another assignee), or None.
     challenger(key, path, prompt) starts the challenge step; without it, launch does. A launcher returns
     True when it sent the prompt to an agent that was already open. alive(key, agent) says whether the
-    agent's pane is open (None: unknown); a working or queued record whose pane is gone starts again."""
+    agent's pane is open (None: unknown); a working or queued record whose pane is gone starts again.
+    rework(key, record) gives the line when Jira or the PR sent the work back (reconcile.sent_back): the
+    worker then starts at implement, and the waiting skip does not apply."""
     lines, skipped = [], False
     for key in keys:
         found = find_worktree(key) or {"state": "none"}
@@ -213,17 +226,19 @@ def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_ru
                          "use --again if it stopped")
             skipped = True
             continue
-        reason = waiting(key) if waiting and not again else None
+        cause = rework(key, record) if rework and record else None
+        reason = waiting(key) if waiting and not again and not cause else None
         if reason:
             lines.append(f"skip {key}: {reason}; {AGAIN_HINT}")
             skipped = True
             continue
         has_plan = (tickets / key / "plan.md").is_file()
-        prompt = worker_prompt(key, record, data, has_plan)
+        prompt = worker_prompt(key, record, data, has_plan, cause)
+        step = first_step(record, has_plan, cause)
+        why = f" (rework: {cause})" if cause else ""
         if dry_run:
-            lines.append(f"would start {key} in {found['path']} at {first_step(record, has_plan)}")
+            lines.append(f"would start {key} in {found['path']} at {step}{why}")
             continue
-        step = first_step(record, has_plan)
         agent = "challenger" if step == "challenge" and challenger else "worker"
         runs.update(path, key, step, "queued", "Dispatched by sidequest crew", at)
         try:
@@ -232,7 +247,8 @@ def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_ru
             runs.update(path, key, step, "failed", f"Could not start the {agent}: {exc}", at)
             raise
         lines.append((f"{key}: the {agent} pane was gone; " if gone else f"{key}: ")
-                     + (f"prompt sent to the open {agent} pane at {step}" if reused else f"{agent} started at {step}"))
+                     + (f"prompt sent to the open {agent} pane at {step}" if reused else f"{agent} started at {step}")
+                     + why)
     return lines, skipped
 
 
@@ -269,5 +285,5 @@ def save_manager_session(folder, session):
 def manager_prompt(data, sidequest):
     return (f"You are the Sidequest crew manager. Run `{data} skill manage` and follow the instructions it "
             f"prints. Start workers with `{sidequest} crew KEY...`; see every worker with "
-            f"`{sidequest} crew --status`. Make each ticket's crew finish its whole pipeline; wait for me only "
+            f"`{sidequest} crew --status --json`. Make each ticket's crew finish its whole pipeline; wait for me only "
             f"when a ticket needs me.")
