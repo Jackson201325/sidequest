@@ -561,7 +561,7 @@ environment reads and external programs. It only reads the source.
 | `7` | ⊘ Hidden: the tickets you hid with Space `h`; Space `h` there shows one again |
 | `2` | ✦ AI mode: every ticket's crew pipeline (Blocked tickets are hidden); the details show the selected ticket's worker and history. A row shows the agent state, its age in an AGE column, the title, then, in its own column under `→ REASON`, the first clause of the reason when the worker waits or failed; the details show the whole note. Below 100 columns a row names only the current step, its state, the title and the reason |
 | `/` | Search; the list filters while you type and shows the match count. Enter keeps it, Esc restores the previous search |
-| `a/p/d/c/m/v/s/f/u` | Activity, Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
+| `a/i/p/d/c/m/v/s/f/u` | Activity, AI (the ticket's crew pipeline and SYNC block), Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
 | `o/O` | Choose or reverse a sort (a box over the dashboard; ✓ marks the current sort); the selected ticket stays selected |
 | `+/-`, `=` | Resize sections or reset the split |
 | `r`, `e` | Refresh Jira/GitHub, or optional Heroku status |
@@ -772,6 +772,7 @@ sidequest crew                  # open the manager (Opus) in a pane below this o
 sidequest crew --continue       # continue the last manager chat; --new starts a new one
 sidequest crew APP-1 APP-2      # start a worker (Sonnet) in each ticket's worktree window, in the background
 sidequest crew --status         # every worker's step and state, the ones waiting on you first
+sidequest crew --status --json  # each worker's run.json record and the shared view; hidden tickets left out
 ```
 
 Each worker runs the bundled workflows in order: start (skipped when plan.md exists),
@@ -808,7 +809,7 @@ step's count and a fingerprint of the code (commit, uncommitted diff, untracked 
 that step; `run KEY show` prints the counts. Claude Code workers also get hooks: a finished turn or a permission request
 marks them "waiting on you". The card shows an `Agent` line. Press `2` for AI mode: every open ticket
 (and every running worker on a ticket that left your queue) as a pipeline row, start → implement → qa-local → ship-check → challenge → qa-review, with
-the ones waiting on you first. A ticket with an open PR shows every step before qa-review as done. When Jira or the PR says the ticket is with someone else (code review, QA, another assignee, done), a waiting or ready worker shows who has it, for example `with Eddie` or `Jira: In Code Review`, instead of "waiting on you"; it does not blink, sorts after busy workers and is not counted as needing you. The details show the selected ticket's worker, note and history. The other
+the ones waiting on you first. A ticket with an open PR shows every step before qa-review as done. When Jira or the PR says the ticket is with someone else (code review, QA, another assignee, done), a waiting or ready worker shows who has it, for example `with Eddie` or `Jira: In Code Review`, instead of "waiting on you"; it does not blink, sorts after busy workers and is not counted as needing you. When Jira or the PR sends the work back (QA Failed, Reopened or Fixing Revisions assigned to you; requested changes with unresolved threads; or unresolved threads while Jira is still at Ready for Dev or In Dev) and the worker is past implement, the row shows ⚠ at implement with `rework` and a conflict line such as `Jira: QA Failed · worker at qa-review`, and it counts as needing you. A working worker keeps its state and shows the same line. A branch that conflicts with main also shows ⚠ with `merge conflict` and a line such as `conflicts with main (GitHub)`; without a GitHub answer the dashboard checks the ticket worktree against the last fetched base (`conflicts with origin/main, fetched 2d ago`). It never fetches; `sidequest up` does. A ticket in In Dev without a worker says `start (Space c)`. Every other lane shows the same worker as one glyph before the key (⚠, a spinner, ●, ✓, ✗, ◌ when someone else has the ticket, or blank without a worker), and the tickets title says `✦ N need you` with the same rule; hidden tickets never count. The details show the selected ticket's worker, note and history. The other
 number keys return to the ticket lanes. In the dashboard, Space `c` starts the selected ticket's worker (Space `c`
 on a running one offers a restart) and Space `C` opens the manager; both run `sidequest crew`.
 Old worker records stay in AI mode until you clean them: Space `x` asks first, then runs
@@ -818,7 +819,7 @@ back to run.json to restore it.
 To take a ticket out of your view without touching its files, press Space `h`: the ticket leaves every
 lane and AI mode, and the choice stays across restarts (it is kept in the dashboard's local database).
 Press `7` for the Hidden tab: it lists the hidden tickets (their card says Hidden); Space `h` there unhides one.
-`sidequest crew` needs the ticket's own worktree (`sidequest start KEY`); Space `c` creates it. It reads each ticket from Jira first and skips one that is assigned to someone else, is in a `crew.skip_statuses` status (default: every review, QA, approved and done status in the Flow view's status map, plus Blocked) or could not be read from Jira; an unassigned ticket starts. `--again` starts it anyway. The Jira lookups run in parallel. `--status` shows each ticket's Jira status. A worker that is recorded as
+`sidequest crew` needs the ticket's own worktree (`sidequest start KEY`); Space `c` creates it. It reads each ticket from Jira first and skips one that is assigned to someone else, is in a `crew.skip_statuses` status (default: every review, QA, approved and done status in the Flow view's status map, plus Blocked) or could not be read from Jira; an unassigned ticket starts. `--again` starts it anyway. When Jira or the PR sent the work back (rework, from Jira and the last snapshot's open PRs; no GitHub call) and the worker is past implement, it starts again at implement with the cause, even in a skipped status. The Jira lookups run in parallel. `--status` shows each ticket's Jira status, what the dashboard shows (`[shown: implement · rework]`) and any ⚠ conflict line, and leaves tickets hidden in the dashboard out. A worker that is recorded as
 working is not started twice while its tmux pane is open; when the pane is gone it starts again without
 `--again`. `--again` restarts it, `--dry-run` previews. In tmux each ticket keeps one
 worker pane and one challenger pane: when that pane is still open, `sidequest crew KEY` pastes the new

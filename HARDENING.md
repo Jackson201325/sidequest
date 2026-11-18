@@ -817,3 +817,48 @@ and the Jira stage map (ALIASES, REWORK, STAGES) moved from ticket-tui/core.py a
 sidequest/court.py, with normalise and stage helpers. ticket-tui imports them back; no behaviour changed and
 the existing queue tests pass unchanged. The package no longer needs ticket-tui on the path for this rule.
 Verification: bin/check.
+2026-11-18: State sync step 2. tests/test_reconcile.py failed first. sidequest/reconcile.py now holds the
+rules that merge run.json with Jira and the PR (handed_off, quiet, shown_record, stop_reason, crew_label,
+needs_person) and view(ticket, record), the one result AI-mode rows, ranking, the "need you" count and the
+row tone use. court.py gained ownership, next_owner, the crew's default SKIP_STATUSES (now derived from
+ALIASES stages 2-5 plus blocked, the same set as the old hand-written list) and waiting_reason. layout,
+workflow and bin/sidequest-crew.py import them back; no behaviour changed. Verification: bin/check.
+2026-11-18: State sync step 3, rework. tests/test_reconcile.py and ticket-tui/test_rework.py failed first: a
+worker past implement still showed its old step when Jira or the PR sent the work back. reconcile.rework finds the
+cause (Jira QA Failed, Reopened or Fixing Revisions assigned to you; CHANGES_REQUESTED with unresolved threads;
+unresolved threads alone only while Jira maps to stage 0-1). A waiting or ready record then shows at
+implement with ⚠ and "rework", counts as needing you and sorts first; a working or queued one keeps its state.
+Both show the conflict line in the row, the card and the details. A failed record or another person's turn is
+never rework. Display only: run.json, Jira and GitHub are not written. Verification: bin/check.
+2026-11-18: State sync step 4, merge conflicts. tests/test_reconcile.py, tests/test_mergeable.py and
+ticket-tui/test_merge_conflict.py failed first. The open-PR list asks GitHub for `mergeable` (read-only).
+branch_state runs `git merge-tree --write-tree HEAD <base>` with GIT_OBJECT_DIRECTORY in a temporary folder
+and the real object folder as an alternate, so the repository gets no objects, refs or file changes (the test
+compares `git count-objects -v` before and after); it never fetches. GitHub's answer wins; without one the
+local result names the base and FETCH_HEAD's age. Rework wins over a merge conflict and adds it to its line;
+Done and failed records show none. Also: Jira stage 1 with no worker shows "start (Space c)". Verification:
+bin/check.
+2026-11-18: AI detail tab. ticket-tui/test_ai_tab.py failed first (no i key). The details panel gained `i AI`
+in every lane: the selected ticket's crew pipeline (the AI-mode details) and a SYNC block with the Jira status,
+stage and turn, the worker's raw step and state, and the shown step and label. Read only; AI mode is unchanged.
+Verification: bin/check.
+2026-11-18: State sync step 5. tests/test_crew_sync.py failed first. The crew CLI now builds the shared view
+from the Jira lookup and the open PRs of the last published snapshot (read-only, no GitHub call). Rework
+(reconcile.sent_back) starts the worker at implement with the cause in its prompt, even in a status the skip
+list names; a working or queued worker is never started twice. The prompt says to read the feedback first,
+to draft replies without posting, and not to skip implement when `ran implement` exits 0. `--again` now
+also reads Jira (only to see rework; the skip still does not apply). `crew --status` adds the shown step and
+the conflict line; `--status --json` gives the record and the view. Tickets hidden in the dashboard are read
+from its SQLite store in read-only mode (sidequest/hidden.py; a missing database is not created) and are
+left out of the status and the manager's context (sidequest-manage skill). Verification: bin/check.
+2026-11-18: State sync step 6. ticket-tui/test_agent_glyph.py failed first. Lane rows gained a 2-wide agent
+column before KEY (layout.columns "agent", taken from the title; pr_glyph_offset includes it). App.agent_glyph
+draws ⚠ for rework or a merge conflict, else the shared view's glyph, else blank. The tickets box title shows
+"✦ N need you" in every lane; App.ai_needs_you, gl/gL and AI mode now all use View.needs_person, and the count
+reads the AI lane's rows, so hidden tickets never count. A worker's spinner moves in every lane (animating reads
+the visible rows). Verification: bin/check.
+2026-11-18: State sync step 7, documents. tests/test_reconcile.py failed first: spec rule 1 had no conflict
+line for a working or queued worker on a ticket Jira calls done. It now shows "Jira is done; the worker still
+runs" (not counted as needing you). The spec's Contract, UI and Agents sections now describe the built code;
+the Space c help, the README crew paragraph and the manager prompt (`crew --status --json`) match it.
+Verification: bin/check.
