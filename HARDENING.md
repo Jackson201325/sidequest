@@ -930,3 +930,6 @@ never hides a question. A state the worker set itself and the Notification behav
 worker prompt says to end a question turn with the question; the manager restarts an idle worker only when
 its note shows that it stopped before its step was done. tests/test_runs.py and tests/test_reconcile.py
 failed first; ticket-tui/test_ai_console.py covers the AI-mode group, count and row. Verification: bin/check.
+2026-11-19: sidequest-implement now says to build only what the criteria ask for (extras go to the Finish
+reply as suggestions) and to style new UI with the page's existing components, classes and look. The
+whole-change review removes changes no criterion asks for and UI that does not match its page.
