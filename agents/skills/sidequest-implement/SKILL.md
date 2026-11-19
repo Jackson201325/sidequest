@@ -50,11 +50,19 @@ the plan for sidequest-qa-local. When the project shares one local app and `app`
 configured, book it with `{{SIDEQUEST_DATA}} app` and release it with `app --release`,
 also after a failure.
 Do not change scope. Note a needed change outside the plan as an open question.
+Build only what the criteria ask for. Do not add extra features, options, fields, text,
+refactors or "nice to have" changes, even small ones. When something extra looks useful,
+note it in the Finish reply as a suggestion; do not build it.
+New or changed UI must look like the rest of its page. Before you add UI, read the page's
+templates and styles. Reuse its existing components, classes, layout, spacing, colors,
+fonts and wording style. Do not add new styles, colors or design patterns when the page
+already has ones that fit.
 
 ## 4. Check the whole change
 - Run the project's full tests and lint (Project commands, when listed).
 - Review the complete diff against every criterion and against the reconciled sources.
-  Look for leftover debug code, unrelated edits and missing migrations.
+  Look for leftover debug code, unrelated edits and missing migrations. Remove any change
+  that no criterion asks for, and any UI that does not match its page's style.
 - Keep the plan markers: sidequest-ship lists and removes them.
 
 ## 5. Finish
