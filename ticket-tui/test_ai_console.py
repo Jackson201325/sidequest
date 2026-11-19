@@ -78,6 +78,18 @@ class ConsoleTests(unittest.TestCase):
         heads = [text for kind, text in self.app.ai_lines(self.app.visible()) if kind == "head"]
         self.assertEqual(heads, ["NEEDS YOU", "WORKING", "WITH OTHERS", "NO WORKER"])
 
+    def test_an_idle_worker_is_not_in_needs_you_and_shows_its_status(self):
+        import layout
+        runs.hook(self.root / self.busy.key / "run.json", "stop", "2026-11-11T12:05:00+00:00",
+                  "Fix pushed, reply posted. RSpec still running.")
+        self.assertEqual(self.keys(), [self.back.key, self.waiting.key, self.busy.key])
+        self.assertEqual(self.app.ai_group(self.busy), 1)
+        self.assertIn("● 2 need you", self.app.ai_title(self.app.lane_rows("AI")))
+        record = runs.read(self.root / self.busy.key / "run.json")
+        _, rest = layout.pipeline_row(self.busy, record, 0, 200, None)
+        self.assertIn("idle", rest)
+        self.assertIn("→ Fix pushed, reply posted", rest)
+
     def test_the_title_counts_each_state(self):
         title = self.app.ai_title(self.app.lane_rows("AI"))
         self.assertIn("✦ AI · 4 workers · ● 2 need you · ⠋ 1 working · ⚠ 1 · ◌ 1 with others", title)

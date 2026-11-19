@@ -9,19 +9,22 @@ Written only through `sidequest-data run` (by the worker, and by its Claude Code
 from datetime import datetime
 import json
 import os
+import re
 import tempfile
 
 STEPS = ("start", "implement", "qa-local", "ship-check", "challenge", "qa-review")
-STATES = ("queued", "working", "waiting", "ready", "failed")
+STATES = ("queued", "working", "waiting", "ready", "failed", "idle")
 LABELS = {"queued": "queued", "working": "working", "waiting": "waiting on you",
-          "ready": "ready for you", "failed": "failed"}
+          "ready": "ready for you", "failed": "failed", "idle": "idle"}
 # Attention order: the person's turn first.
-ORDER = {"waiting": 0, "failed": 1, "ready": 2, "working": 3, "queued": 4}
+ORDER = {"waiting": 0, "failed": 1, "ready": 2, "idle": 3, "working": 4, "queued": 5}
 HISTORY = 50
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 ACTIVE = ("working", "queued", "waiting")
 HOOK_NOTES = {"stop": "The worker ended its turn and waits for you",
               "notify": "The worker asks for permission or input"}
+NOTE_LIMIT = 200
+QUESTION = re.compile(r"[^.!?]*\?(?=[\s)\"'*_]|$)")
 
 
 def clean(text):
@@ -89,10 +92,31 @@ def archive(path):
     return target
 
 
-def hook(path, event, at):
-    """Apply a Claude Code hook event. A turn that ends while working means the worker waits for the
-    person; a state the worker reported itself (ready, failed, waiting) is kept. A tool that runs after a
-    permission request means the person allowed it, so the worker works again. No record: no change."""
+def _plain(text):
+    return clean(re.sub(r"[*_]{2}|^[#>\-*\s]+", "", text))[:NOTE_LIMIT]
+
+
+def ended_turn(message):
+    """(state, note) for a turn that ended with this last assistant message. A question in its last three
+    paragraphs (outside code and quotes) waits for the person with that question; anything else is a status
+    report: idle, with its first line. No text: (waiting, the hook's note), as nothing tells them apart."""
+    text = re.sub(r"```.*?(```|$)", "", str(message or ""), flags=re.S)
+    text = re.sub(r"`[^`\n]*`", "", text)
+    blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip() and not b.lstrip().startswith(">")]
+    if not blocks:
+        return "waiting", HOOK_NOTES["stop"]
+    asked = QUESTION.findall(" ".join(" ".join(blocks[-3:]).split()))
+    if asked:
+        return "waiting", _plain(asked[-1])
+    lines = [line for block in blocks for line in block.splitlines() if line.strip()]
+    return "idle", _plain(next((line for line in lines if not line.lstrip().startswith("#")), lines[0]))
+
+
+def hook(path, event, at, message=None):
+    """Apply a Claude Code hook event. A turn that ends while working asks the person something (waiting)
+    or only reports (idle); message is the hook input's last_assistant_message. A state the worker
+    reported itself (ready, failed, waiting) is kept. A tool that runs after a permission request means the
+    person allowed it, so the worker works again. No record: no change."""
     record = read(path)
     if not record:
         return None
@@ -101,7 +125,9 @@ def hook(path, event, at):
         return update(path, record["key"], record["step"], "working", "", at)
     if event == "tool" and state == "waiting" and record.get("note") == HOOK_NOTES["notify"]:
         return update(path, record["key"], record["step"], "working", "", at)
-    if event in HOOK_NOTES and state in ("working", "queued"):
+    if event == "stop" and state in ("working", "queued"):
+        return update(path, record["key"], record["step"], *ended_turn(message), at)
+    if event == "notify" and state in ("working", "queued"):
         return update(path, record["key"], record["step"], "waiting", HOOK_NOTES[event], at)
     return record
 
@@ -112,7 +138,7 @@ def glyph(state, frame):
         return SPINNER[frame % len(SPINNER)]
     if state == "waiting":
         return "●" if frame // 4 % 2 == 0 else "○"
-    return {"queued": "◌", "ready": "✓", "failed": "✗"}[state]
+    return {"queued": "◌", "ready": "✓", "failed": "✗", "idle": "◇"}[state]
 
 
 def track(step, state, frame):

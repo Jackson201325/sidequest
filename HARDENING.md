@@ -918,3 +918,15 @@ makes every former key reach no workflow. Verification: bin/check.
 dashboard no longer reads worker panes at all. A dead-code sweep also removed App.ai_record/ai_rank,
 reconcile.shown_record, layout's unused re-exports, the pager's bottom option and tmux's re import. w and Enter
 still select the worker's pane (role_place, focus). Verification: bin/check.
+2026-11-19: The crew showed workers as "waiting on you" when they only reported a status (no new activity,
+fix pushed and RSpec running, PR waiting on merge), so the lane looked the same as for real questions. Cause:
+runs.hook turned every Stop of a working or queued record into waiting with "The worker ended its turn and
+waits for you". The Stop hook now reads last_assistant_message from the hook input (Claude Code 2.1.328 sends
+it): a question in the last three paragraphs (outside code, inline code and quotes; a "?" inside a URL does
+not count) gives waiting with that question as the note; any other text gives the new state idle with the
+first line as the note. Idle ranks after ready, is not counted as needing the person and never starts the
+challenger. A missing or empty message keeps the old waiting note, so a hook that cannot read the message
+never hides a question. A state the worker set itself and the Notification behaviour do not change. The
+worker prompt says to end a question turn with the question; the manager restarts an idle worker only when
+its note shows that it stopped before its step was done. tests/test_runs.py and tests/test_reconcile.py
+failed first; ticket-tui/test_ai_console.py covers the AI-mode group, count and row. Verification: bin/check.

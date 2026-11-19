@@ -87,12 +87,61 @@ class RunCommandTests(unittest.TestCase):
         self.run_cmd("DEMO-9", "hook", "tool")
         self.assertEqual(len(self.show()["history"]), history)
 
+    def stop(self, message):
+        return self.run_cmd("DEMO-9", "hook", "stop",
+                            stdin=json.dumps({"hook_event_name": "Stop", "last_assistant_message": message}))
+
+    def test_a_turn_that_only_reports_status_is_idle_with_the_status_as_its_note(self):
+        for message, note in (
+                ("No new activity from Eddie since yesterday's comment.",
+                 "No new activity from Eddie since yesterday's comment."),
+                ("## Status\n\n**Fix pushed**, reply posted.\nRSpec still running for `paid?` "
+                 "(see https://ci.example.test/run?id=4).", "Fix pushed, reply posted."),
+                ("Work finished. PR screenshot added; waiting on merge.\n\n> Is this ready?\n\n"
+                 "```ruby\nvalid?\n```", "Work finished. PR screenshot added; waiting on merge.")):
+            with self.subTest(note=note):
+                self.run_cmd("DEMO-9", "set", "implement", "working")
+                self.assertEqual(self.stop(message).returncode, 0)
+                record = self.show()
+                self.assertEqual((record["state"], record["note"]), ("idle", note))
+                self.run_cmd("DEMO-9", "hook", "notify")
+                self.assertEqual(self.show()["state"], "idle")
+
+    def test_a_turn_that_asks_the_person_waits_with_the_question_as_its_note(self):
+        for message, question in (
+                ("I need the order IDs to reproduce it. Which order IDs should I use?", "Which order IDs should I use?"),
+                ("The fixture is empty.\n\nShould I seed demo data, or use the staging copy?\n\n"
+                 "1. Seed demo data\n2. Use the staging copy", "Should I seed demo data, or use the staging copy?")):
+            with self.subTest(question=question):
+                self.run_cmd("DEMO-9", "set", "implement", "working")
+                self.stop(message)
+                record = self.show()
+                self.assertEqual((record["state"], record["note"]), ("waiting", question))
+
+    def test_a_stop_without_the_last_message_still_waits_for_the_person(self):
+        self.run_cmd("DEMO-9", "set", "implement", "working")
+        self.run_cmd("DEMO-9", "hook", "stop", stdin="not json")
+        self.assertEqual((self.show()["state"], self.show()["note"]),
+                         ("waiting", "The worker ended its turn and waits for you"))
+
     def test_hooks_keep_a_state_the_worker_reported_itself(self):
         self.run_cmd("DEMO-9", "set", "ship-check", "ready", "--note", "Diff clean; ready to ship")
         self.run_cmd("DEMO-9", "hook", "stop")
         self.run_cmd("DEMO-9", "hook", "notify")
         record = self.show()
         self.assertEqual((record["state"], record["note"]), ("ready", "Diff clean; ready to ship"))
+        self.run_cmd("DEMO-9", "set", "implement", "waiting", "--note", "Q1: Which copy?")
+        self.stop("Logged Q1. Which copy should the banner use?")
+        self.assertEqual((self.show()["state"], self.show()["note"]), ("waiting", "Q1: Which copy?"))
+        self.run_cmd("DEMO-9", "set", "implement", "ready", "--note", "Implement done")
+        self.stop("Implement is done. All criteria have tests.")
+        self.assertEqual((self.show()["state"], self.show()["note"]), ("ready", "Implement done"))
+
+    def test_a_permission_prompt_still_waits_for_the_person(self):
+        self.run_cmd("DEMO-9", "set", "implement", "working")
+        self.run_cmd("DEMO-9", "hook", "notify", stdin='{"hook_event_name": "Notification", "message": "x"}')
+        self.assertEqual((self.show()["state"], self.show()["note"]),
+                         ("waiting", "The worker asks for permission or input"))
 
     def test_hook_without_a_run_writes_nothing_and_never_fails(self):
         for event in ("prompt", "stop", "notify", "tool", "bogus"):
