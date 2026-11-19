@@ -12,7 +12,10 @@ Writes only <tickets folder>/KEY/run.json (SIDEQUEST_TICKETS_DIR overrides the f
   sidequest-data run APP-123 archive                   move run.json to run.archived.json; lists drop the ticket
 
 Steps: start, implement, qa-local, ship-check, challenge, qa-review.
-States: queued, working, waiting (on you), ready (for you), failed.
+States: queued, working, waiting (on you), ready (for you), failed, idle.
+
+The Stop hook reads Claude Code's last_assistant_message: a turn whose end asks a question is
+waiting, with the question as the note; a turn that only reports is idle, with its first line.
 
 Run from the ticket's worktree, `set` also counts finished steps under "finished": a step finishes when it
 is set ready or the worker moves on to a later step. Each count keeps a fingerprint of the code (commit,
@@ -107,9 +110,13 @@ def main():
     if options.command == "hook":
         # A failing hook must never stop or block the worker.
         try:
-            sys.stdin.read() if not sys.stdin.isatty() else None
+            payload = sys.stdin.read() if not sys.stdin.isatty() else ""
+            try:
+                message = json.loads(payload).get("last_assistant_message")
+            except (ValueError, AttributeError):
+                message = None
             if is_key(key):
-                runs.hook(ticket_dir(key) / "run.json", options.event, at)
+                runs.hook(ticket_dir(key) / "run.json", options.event, at, message)
         except (OSError, ValueError) as exc:
             print("sidequest-data run: " + str(exc), file=sys.stderr)
         return 0

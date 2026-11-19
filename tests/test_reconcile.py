@@ -49,6 +49,13 @@ class ViewTests(unittest.TestCase):
         self.assertIsNone(shown.reason)
         self.assertEqual(shown.label, "ready for you")
 
+    def test_an_idle_worker_is_not_the_persons_turn_and_shows_its_status(self):
+        shown = reconcile.view(ticket(), record("implement", "idle", "Fix pushed; RSpec still running"))
+        self.assertEqual(shown.label, "idle")
+        self.assertFalse(shown.needs_person)
+        self.assertEqual(shown.reason, "Fix pushed; RSpec still running")
+        self.assertGreater(shown.rank, runs.ORDER["ready"])
+
     def test_working_shows_no_reason_and_keeps_its_state(self):
         shown = reconcile.view(ticket(), record(state="working"))
         self.assertIsNone(shown.reason)

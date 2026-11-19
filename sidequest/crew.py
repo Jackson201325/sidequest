@@ -15,8 +15,9 @@ DEFAULT_CHALLENGER = "claude --model claude-opus-5-5"
 
 
 def hook_settings(key, data, sidequest=None):
-    """Claude Code settings: each prompt marks the worker working; a finished turn or a permission
-    request marks it waiting, unless the worker reported ready or failed itself; a tool that runs after
+    """Claude Code settings: each prompt marks the worker working; a permission request, or a finished
+    turn that asks a question, marks it waiting; a finished turn that only reports marks it idle; a state
+    the worker reported itself is kept (runs.hook); a tool that runs after
     a permission request marks it working again. With sidequest, a stop after a ready ship-check
     starts the challenger (`sidequest crew KEY --after-stop`)."""
     def entry(event):
@@ -159,6 +160,8 @@ def worker_prompt(key, record, data, has_plan=False, rework=None):
         "--note \"<what failed>\"`, then explain.",
         f"When an answer comes, record it with `{data} questions {key} answer Q<n> \"<answer>\" --by <who>`, "
         "then continue from the same step.",
+        "End a turn that asks the person something with the question itself, ending in \"?\". A turn that "
+        "ends without a question shows as idle, not as waiting on the person.",
         "",
         f"When ship-check is clean, run `{report} ship-check ready --note \"<one line: what is ready>\"`, "
         "give a short summary (criteria, tests, checks, QA evidence, files) and stop: your Stop hook starts "

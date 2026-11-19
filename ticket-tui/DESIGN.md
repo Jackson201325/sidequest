@@ -178,6 +178,8 @@ Long run.json notes hid the title. The row shows only the first clause of the re
 permission or input" (layout.ROW_NOTES). The title keeps at least layout.ROW_TITLE characters; when the
 row has no room for both, it shows only the reason. A ready row shows no reason: its AGENT label says
 ready and its note is a summary. The details panel still shows the whole note.
+2026-11-19: An idle worker (it ended its turn and asked nothing) shows ◇ and "idle" with its note as the
+reason, sits in the WORKING group of AI mode and is not counted as needing the person.
 2026-11-13: The reason is a column: every row's → sits under `→ REASON` (layout.tail_columns). The title
 column takes three fifths of the free width, or layout.ROW_TITLE on a tight row; a row too tight for that
 shows only the reason. The AGENT cell always ends with two spaces (layout.agent_cell): a long owner name

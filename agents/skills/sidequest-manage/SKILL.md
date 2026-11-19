@@ -34,8 +34,8 @@ Give one short overview, the user's turn first:
    user runs sidequest-ship). At qa-review, the review app result. Say which next steps you
    started yourself (section 3). `run KEY show` lists how many times each step finished; do
    not restart a step that already finished on the same code.
-4. Working and queued: the step and the age of the last update. A worker that has not
-   updated for a long time may have stopped; say so.
+4. Working, idle and queued: the step and the age of the last update; for idle, its note.
+   A worker that has not updated for a long time may have stopped; say so.
 5. Tickets in progress with no worker: suggest which ones to start.
 Keep each ticket to one or two lines.
 
@@ -43,8 +43,13 @@ Keep each ticket to one or two lines.
 Each worker ticket runs the whole list: start → implement → qa-local → ship-check → challenge →
 qa-review. A defect from qa-review or the challenger goes back through implement, ship-check and
 challenge, then qa-review again. Start the next step yourself; do not wait for the user to ask:
-- A worker that ended its turn without a question ("The worker ended its turn and waits for you"),
-  or a worker or challenger whose pane is gone: `crew KEY --again`. It continues from its step.
+- A worker whose note is "The worker ended its turn and waits for you" (the hook could not read
+  its last message), or a worker or challenger whose pane is gone: `crew KEY --again`. It continues
+  from its step.
+- An idle worker ended its turn with a status report and asked nothing; its note is that report.
+  Do not restart it when the note reports a finished step or a wait on something outside the
+  worker (CI, a merge, a reviewer, a reply). Run `crew KEY --again` only when the note says the
+  worker stopped before its step was done and nothing blocks it.
 - A ready ship-check with no challenger working: `crew KEY`.
 - A ready challenge on a ticket with an open PR: `crew KEY --again` for qa-review.
 - A view with `rework` true (Jira or the PR sent the work back; the line is in `conflict`): `crew KEY`.

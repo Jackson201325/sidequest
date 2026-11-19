@@ -743,13 +743,13 @@ class App:
         return self.query.casefold() in f"{ticket.key} {ticket.title} {ticket.status} {ticket.action}".casefold()
 
     def ai_group(self, ticket):
-        """0 needs you, 1 working, 2 with others, 3 no worker (AI_GROUPS)."""
+        """0 needs you, 1 working or idle, 2 with others, 3 no worker (AI_GROUPS)."""
         shown = self.ai_view(ticket)
         if not shown:
             return 3
         if shown.needs_person:
             return 0
-        return 1 if shown.shown["state"] in ("working", "queued") and not shown.theirs else 2
+        return 1 if shown.shown["state"] in ("working", "queued", "idle") and not shown.theirs else 2
 
     def ai_order(self, ticket):
         shown = self.ai_view(ticket)
@@ -1141,7 +1141,8 @@ class App:
         self.draw_box(top, 0, panel_h, list_w, self.ai_title(self.lane_rows("AI")), list_active,
                       scroll_label(start, capacity, len(lines)))
         self.put(top + 1, 1, "  " + pipeline_header(inner_w - 2, self.ai_compact), curses.A_DIM, inner_w)
-        tones = {"waiting": "Needs me", "failed": "Needs me", "ready": "accent", "working": "Waiting", "queued": "Waiting"}
+        tones = {"waiting": "Needs me", "failed": "Needs me", "ready": "accent", "working": "Waiting", "queued": "Waiting",
+                 "idle": "Waiting"}
         for y, (kind, item) in enumerate(lines[start:start + capacity], top + 2):
             if kind == "head":
                 self.put(y, 2, item, curses.A_BOLD | self.style("accent"), inner_w - 1)
