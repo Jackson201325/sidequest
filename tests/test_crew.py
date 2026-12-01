@@ -44,11 +44,11 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn(DATA + " qa-shot DEMO-9", qa)
         self.assertIn("qa/report.md", qa)
 
-    def test_ship_check_review_runs_in_an_opus_subagent_with_the_whole_context(self):
+    def test_ship_check_review_runs_in_a_fable_subagent_with_the_whole_context(self):
         prompt = crew.worker_prompt("DEMO-9", None, DATA)
         check = prompt[prompt.index("4. ship-check"):prompt.index("5. challenge")]
-        self.assertIn('model "opus"', check)
-        self.assertIn("Opus 5.5", check)
+        self.assertIn('model "fable"', check)
+        self.assertIn("Fable 5.2", check)
         for context in (DATA + " ticket DEMO-9 --json", "plan.md", DATA + " questions DEMO-9",
                         DATA + " ship-check", "git diff", "AGENTS.md"):
             self.assertIn(context, check)
@@ -130,9 +130,9 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn(DATA + " run DEMO-9 ran <step>", prompt)
 
     def test_claude_workers_get_hooks_that_report_waiting(self):
-        line = crew.worker_command("claude --model claude-sonnet-5-5", "DEMO-9", DATA)
+        line = crew.worker_command("claude --model claude-opus-5-5", "DEMO-9", DATA)
         argv = shlex.split(line)
-        self.assertEqual(argv[:3], ["claude", "--model", "claude-sonnet-5-5"])
+        self.assertEqual(argv[:3], ["claude", "--model", "claude-opus-5-5"])
         hooks = json.loads(argv[argv.index("--settings") + 1])["hooks"]
         self.assertEqual(hooks["Stop"][0]["hooks"][0]["command"], DATA + " run DEMO-9 hook stop")
         self.assertEqual(hooks["UserPromptSubmit"][0]["hooks"][0]["command"], DATA + " run DEMO-9 hook prompt")
