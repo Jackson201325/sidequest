@@ -770,9 +770,9 @@ made.
 A manager agent watches every ticket; one worker agent per ticket worktree does the work.
 
 ```sh
-sidequest crew                  # open the manager (Opus) in a pane below this one; talk to it there
+sidequest crew                  # open the manager (Fable) in a pane below this one; talk to it there
 sidequest crew --continue       # continue the last manager chat; --new starts a new one
-sidequest crew APP-1 APP-2      # start a worker (Sonnet) in each ticket's worktree window, in the background
+sidequest crew APP-1 APP-2      # start a worker (Opus) in each ticket's worktree window, in the background
 sidequest crew --status         # every worker's step and state, the ones waiting on you first
 sidequest crew --status --json  # each worker's run.json record and the shared view; hidden tickets only counted
 ```
@@ -787,7 +787,7 @@ conflict that needs a product decision is aborted and asked. It stops when it ne
 a blocking question (logged with `sidequest-data questions`), a permission, or a check it
 cannot fix. A workflow's own "Finish" reply does not stop it. When ship-check is clean it reports "ready
 for you" and stops; its Stop hook (`sidequest crew KEY --after-stop`) then starts the challenge step with a challenger (`crew.challenge_command`, default
-Opus): it assumes the worker's work is wrong until it proves each claim against the ticket, the diff and
+Fable): it assumes the worker's work is wrong until it proves each claim against the ticket, the diff and
 the tests, fixes in-scope defects with a failing test first, writes challenge.md in the ticket folder and
 reports "N wrong, M fixed, K open". Ship after it. With an open PR, Space `c` starts the last step,
 qa-review: the worker runs qa-review-app on the PR's review app and presents the evidence; it never
@@ -833,9 +833,9 @@ worker pane and one challenger pane: when that pane is still open, `sidequest cr
 prompt into its agent session instead of splitting another pane, and prints "prompt sent to the open
 worker pane" instead of "worker started". Workers need tmux
 or Herdr; outside them, `sidequest crew` runs the manager in the current terminal.
-`crew.manager_command` (default `claude --model claude-opus-5-5`) and `crew.worker_command`
-(default `claude --model claude-sonnet-5-5`) choose the agents. At ship-check a Claude worker does not
-review its own diff: it starts one read-only Opus 5.5 review subagent with the ticket, plan, questions,
+`crew.manager_command` (default `claude --model claude-fable-5-2`) and `crew.worker_command`
+(default `claude --model claude-opus-5-5`) choose the agents. At ship-check a Claude worker does not
+review its own diff: it starts one read-only Fable 5.2 review subagent with the ticket, plan, questions,
 ship-check report and full branch diff, writes the findings to the ticket folder's review.md and fixes
 the in-scope ones.
 

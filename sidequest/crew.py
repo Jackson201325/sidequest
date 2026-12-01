@@ -9,9 +9,9 @@ from pathlib import Path
 
 from sidequest import runs
 
-DEFAULT_MANAGER = "claude --model claude-opus-5-5"
-DEFAULT_WORKER = "claude --model claude-sonnet-5-5"
-DEFAULT_CHALLENGER = "claude --model claude-opus-5-5"
+DEFAULT_MANAGER = "claude --model claude-fable-5-2"
+DEFAULT_WORKER = "claude --model claude-opus-5-5"
+DEFAULT_CHALLENGER = "claude --model claude-fable-5-2"
 
 
 def hook_settings(key, data, sidequest=None):
@@ -120,7 +120,7 @@ def worker_prompt(key, record, data, has_plan=False, rework=None):
         "with the command it prints. When a conflict needs a product decision, run the abort command it prints, "
         f"then `{report} ship-check waiting --note \"Conflict in <files>: <the decision>\"` and ask. Exit 1 or 2: "
         f"report it as waiting with its message. Then run `{data} ship-check`. Do not review the diff yourself: "
-        "start one review subagent with the Agent tool and model \"opus\" (Claude Opus 5.5). It knows nothing "
+        "start one review subagent with the Agent tool and model \"fable\" (Claude Fable 5.2). It knows nothing "
         "of this session, so its prompt must hold everything it needs: the worktree path, the ticket key, the "
         "base branch, the ticket folder path, the full ship-check report, and your list of each acceptance "
         "criterion with the files and tests you say prove it. Tell it to read by itself, not from your "

@@ -192,11 +192,11 @@ Herdr placement stay in the terminal adapters. In tmux, worker_launcher passes a
 (crew-worker:KEY or crew-challenger:KEY) to tmux.start_agent, which tags the new pane with
 @sidequest_role and later pastes the prompt into that live pane instead of splitting again. Workers chain the bundled skills and stop at human gates.
 Steps are runs.STEPS: start, implement, qa-local, ship-check, challenge, qa-review. At ship-check,
-crew.worker_prompt makes the worker start a read-only Agent subagent with model "opus" for the review and
+crew.worker_prompt makes the worker start a read-only Agent subagent with model "fable" for the review and
 write its findings to review.md; the worker only fixes them. A ready ship-check
 (crew.challenge_due) makes crew.first_step return challenge; the worker's second Stop hook,
 `sidequest crew KEY --after-stop`, dispatches it at once with the challenger launcher
-(crew.challenge_command, default Opus) and crew.challenge_prompt. A ready challenge returns qa-review,
+(crew.challenge_command, default Fable) and crew.challenge_prompt. A ready challenge returns qa-review,
 which needs the PR the person opens with sidequest-ship. The worker prompt's step 7 (rework) sends a
 qa-review or challenge defect back through implement and a ship-check ready note "Rework: ...", so the
 same Stop hook starts the challenger again. The manage skill starts each next step itself (`crew KEY`,
