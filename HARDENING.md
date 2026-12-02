@@ -937,3 +937,8 @@ whole-change review removes changes no criterion asks for and UI that does not m
 Opus 5.5 (crew.worker_command), and the manager and the challenger default to Fable 5.2. The ship-check
 review subagent uses model "fable", so a model stronger than the worker still reviews its diff, and the
 challenger stays stronger than the worker. Configured commands do not change. Verification: bin/check.
+2026-12-02: Crew on Opus at medium effort. tests/test_wiring.py and tests/test_crew.py failed first. The
+manager, the workers and the challenger now default to `claude --model claude-opus-5-5 --effort medium`, and
+the ship-check review subagent uses model "opus" with effort "medium". This replaces the 2026-12-01 Fable
+defaults. The reviewer and the challenger are no longer a stronger model; they stay independent because each
+starts without the worker's session. Configured commands do not change. Verification: bin/check.

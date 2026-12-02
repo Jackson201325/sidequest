@@ -44,11 +44,12 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn(DATA + " qa-shot DEMO-9", qa)
         self.assertIn("qa/report.md", qa)
 
-    def test_ship_check_review_runs_in_a_fable_subagent_with_the_whole_context(self):
+    def test_ship_check_review_runs_in_an_opus_medium_subagent_with_the_whole_context(self):
         prompt = crew.worker_prompt("DEMO-9", None, DATA)
         check = prompt[prompt.index("4. ship-check"):prompt.index("5. challenge")]
-        self.assertIn('model "fable"', check)
-        self.assertIn("Fable 5.2", check)
+        self.assertIn('model "opus"', check)
+        self.assertIn('effort "medium"', check)
+        self.assertIn("Opus 5.5", check)
         for context in (DATA + " ticket DEMO-9 --json", "plan.md", DATA + " questions DEMO-9",
                         DATA + " ship-check", "git diff", "AGENTS.md"):
             self.assertIn(context, check)
