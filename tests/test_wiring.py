@@ -57,10 +57,10 @@ class WiringTests(unittest.TestCase):
         self.assertIn('FAIL     crew.worker_command: no-such-agent-for-sidequest --fast '
                       '(no-such-agent-for-sidequest is not on PATH)', text)
         self.assertIn('OK       meeting.command: sh -c "echo notes"', text)
-        self.assertIn('OFF      crew.manager_command (default: claude --model claude-fable-5-2)', text)
-        self.assertIn('OFF      crew.challenge_command (default: claude --model claude-fable-5-2)', text)
+        self.assertIn('OFF      crew.manager_command (default: claude --model claude-opus-5-5 --effort medium)', text)
+        self.assertIn('OFF      crew.challenge_command (default: claude --model claude-opus-5-5 --effort medium)', text)
         text, _ = self.lines()
-        self.assertIn('OFF      crew.worker_command (default: claude --model claude-opus-5-5)', text)
+        self.assertIn('OFF      crew.worker_command (default: claude --model claude-opus-5-5 --effort medium)', text)
         self.assertIn('OFF      meeting.command', text)
 
     def test_each_command_says_whether_its_program_exists(self):
