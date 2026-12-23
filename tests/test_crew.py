@@ -49,7 +49,7 @@ class WorkerPromptTests(unittest.TestCase):
         check = prompt[prompt.index("4. ship-check"):prompt.index("5. challenge")]
         self.assertIn('model "opus"', check)
         self.assertIn('effort "medium"', check)
-        self.assertIn("Opus 5.5", check)
+        self.assertIn("Opus 5.6", check)
         for context in (DATA + " ticket DEMO-9 --json", "plan.md", DATA + " questions DEMO-9",
                         DATA + " ship-check", "git diff", "AGENTS.md"):
             self.assertIn(context, check)
@@ -131,9 +131,9 @@ class WorkerPromptTests(unittest.TestCase):
         self.assertIn(DATA + " run DEMO-9 ran <step>", prompt)
 
     def test_claude_workers_get_hooks_that_report_waiting(self):
-        line = crew.worker_command("claude --model claude-opus-5-5", "DEMO-9", DATA)
+        line = crew.worker_command("claude --model claude-opus-5-6", "DEMO-9", DATA)
         argv = shlex.split(line)
-        self.assertEqual(argv[:3], ["claude", "--model", "claude-opus-5-5"])
+        self.assertEqual(argv[:3], ["claude", "--model", "claude-opus-5-6"])
         hooks = json.loads(argv[argv.index("--settings") + 1])["hooks"]
         self.assertEqual(hooks["Stop"][0]["hooks"][0]["command"], DATA + " run DEMO-9 hook stop")
         self.assertEqual(hooks["UserPromptSubmit"][0]["hooks"][0]["command"], DATA + " run DEMO-9 hook prompt")

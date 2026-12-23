@@ -833,9 +833,9 @@ worker pane and one challenger pane: when that pane is still open, `sidequest cr
 prompt into its agent session instead of splitting another pane, and prints "prompt sent to the open
 worker pane" instead of "worker started". Workers need tmux
 or Herdr; outside them, `sidequest crew` runs the manager in the current terminal.
-`crew.manager_command` (default `claude --model claude-opus-5-5 --effort medium`) and `crew.worker_command`
-(default `claude --model claude-opus-5-5 --effort medium`) choose the agents; `crew.challenge_command` has the same default. At ship-check a Claude worker does not
-review its own diff: it starts one read-only Opus 5.5 review subagent (medium effort) with the ticket, plan, questions,
+`crew.manager_command` (default `claude --model claude-opus-5-6 --effort medium`) and `crew.worker_command`
+(default `claude --model claude-opus-5-6 --effort medium`) choose the agents; `crew.challenge_command` has the same default. At ship-check a Claude worker does not
+review its own diff: it starts one read-only Opus 5.6 review subagent (medium effort) with the ticket, plan, questions,
 ship-check report and full branch diff, writes the findings to the ticket folder's review.md and fixes
 the in-scope ones.
 

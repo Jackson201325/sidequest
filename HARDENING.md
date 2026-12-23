@@ -942,3 +942,7 @@ manager, the workers and the challenger now default to `claude --model claude-op
 the ship-check review subagent uses model "opus" with effort "medium". This replaces the 2026-12-01 Fable
 defaults. The reviewer and the challenger are no longer a stronger model; they stay independent because each
 starts without the worker's session. Configured commands do not change. Verification: bin/check.
+
+2026-12-23: Crew on Opus 5.6. tests/test_wiring.py and tests/test_crew.py failed first. The manager, the workers
+and the challenger now default to `claude --model claude-opus-5-6 --effort medium`, and the ship-check prompt names
+Opus 5.6. Configured commands do not change. Verification: bin/check.
