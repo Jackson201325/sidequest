@@ -26,7 +26,8 @@ def atomic_write(path, text):
             os.unlink(temporary)
 
 
-REQUIRED_LISTS = {"prs": "open_prs", "jira": "tickets", "sync_tickets": "tickets", "merged_prs": "prs"}
+REQUIRED_LISTS = {"prs": "open_prs", "jira": "tickets", "sync_tickets": "tickets", "merged_prs": "prs",
+                  "reviews": "prs"}
 
 
 def source_problem(name, data):

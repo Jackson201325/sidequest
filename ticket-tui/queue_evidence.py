@@ -10,7 +10,7 @@ from core import now
 from sidequest.evidence import parse_time
 from sidequest.snapshots import SnapshotStore, source_problem
 
-SOURCES = {"jira": "Jira", "prs": "GitHub"}
+SOURCES = {"jira": "Jira", "prs": "GitHub", "reviews": "Code reviews"}
 EVERY = "all"
 COMMENT_FIELDS = ("jira_comments", "jira_comment_total", "jira_comments_checked_at", "jira_changes")
 EPOCH = parse_time("1970-01-01")
@@ -54,7 +54,8 @@ class QueueEvidence:
         self.failed_sources = set(saved["sources"]) if "sources" in saved else failed_by_text(self.refresh_errors)
         if demo:
             self.fallback = {}
-            self.jira, self.prs, self.environments = demo
+            self.jira, self.prs, self.environments, *reviews = demo
+            self.reviews = reviews[0] if reviews else {}
             return
         self.environments = store.source("heroku")
         self.fallback = read_json(self.snapshots / "standup.json")
@@ -69,6 +70,7 @@ class QueueEvidence:
             shared = {}
         self.jira = newest(store.source("jira"), shared.get("jira", {}))
         self.prs = newest(store.source("prs"), read_json(self.snapshots / "pr-feedback.json"), shared.get("prs", {}))
+        self.reviews = newest(store.source("reviews"), shared.get("reviews", {}))
 
     def collect(self, run):
         """Run the read-only collector. Returns (updates, messages, failed sources); changes nothing."""
@@ -79,10 +81,11 @@ class QueueEvidence:
                     or not isinstance(data.get("failures", {}), dict)):
                 raise RuntimeError("Invalid shared snapshot; keeping previous data")
             failures = own_failures(data.get("failures", {}))
-            messages.extend(str(message) for message in failures.values())
+            # One lost login fails GitHub and the code reviews with the same text.
+            messages.extend(dict.fromkeys(str(message) for message in failures.values()))
             failed.update(failures)
             for name, label in SOURCES.items():
-                if name in failures:
+                if name in failures or (name == "reviews" and name not in data["sources"]):
                     continue
                 if source_problem(name, data["sources"].get(name)):
                     messages.append(label + " unavailable; keeping previous data")
@@ -115,7 +118,7 @@ class QueueEvidence:
                 for field in COMMENT_FIELDS:
                     if field not in issue and field in previous.get(issue.get("key"), {}):
                         issue[field] = previous[issue["key"]][field]
-        if name in ("jira", "prs", "worklog"):
+        if name in ("jira", "prs", "worklog", "reviews"):
             self.store.source(name, data)
             setattr(self, name, data)
             return True

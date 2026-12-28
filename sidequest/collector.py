@@ -3,7 +3,7 @@ import fcntl
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
-from sidequest import config, github, identity
+from sidequest import config, court, github, identity
 from sidequest.access import failure_for
 from sidequest.jira import client
 from sidequest.snapshots import SnapshotStore, stamp
@@ -49,6 +49,47 @@ def collect_jira(prs=()):
     with ThreadPoolExecutor(max_workers=4) as pool:
         tickets = [ticket for ticket in pool.map(fetch, assigned + extra) if ticket is not None]
     return {'enabled': True, 'jira_available': True, 'tickets': tickets}
+
+
+def find_issues(keys):
+    """Jira issues for keys that came from PRs. Jira refuses a whole search that names one unknown key,
+    so a refused search is split until only the unknown keys drop out."""
+    if not keys:
+        return []
+    try:
+        return client.search('key in (' + ','.join('"' + key + '"' for key in keys) + ')',
+                             ['summary', 'status', 'assignee', 'priority', 'issuetype', 'updated'], None)
+    except client.JiraError as exc:
+        if exc.status != 400:
+            raise
+        half = len(keys) // 2
+        return find_issues(keys[:half]) + find_issues(keys[half:]) if half else []
+
+
+def collect_reviews():
+    """Other people's open PRs that wait for a review: not a draft, not approved yet, and with a ticket
+    that Jira says is ready (court.ready_for_review). GitHub keeps "changes requested" after the author
+    fixed the PR, so Jira decides there."""
+    account = identity.JIRA_ACCOUNT_ID or client.jira('GET', '/rest/api/3/myself').get('accountId')
+    if not account:
+        raise client.JiraError('Jira account could not be identified')
+    prs = []
+    for row in github.list_review_prs():
+        pr = dict(github.enrich_pr(row, include_threads=False), author=(row.get('author') or {}).get('login') or '?')
+        if pr['ticket'] and not pr['wip'] and pr['review_decision'] != 'APPROVED':
+            prs.append(pr)
+    tickets = {}
+    for issue in find_issues(list(dict.fromkeys(pr['ticket'] for pr in prs))):
+        fields = issue.get('fields') or {}
+        assignee = fields.get('assignee') or {}
+        tickets[issue.get('key')] = {
+            'summary': fields.get('summary') or '', 'status': client.name(fields.get('status')) or 'Unknown',
+            'priority': client.name(fields.get('priority')), 'issue_type': client.name(fields.get('issuetype')),
+            'assignee': client.name(assignee) or 'Unassigned', 'assignee_ok': assignee.get('accountId') == account,
+            'updated': fields.get('updated')}
+    ready = [dict(pr, jira=tickets[pr['ticket']]) for pr in prs if pr['ticket'] in tickets
+             and court.ready_for_review(tickets[pr['ticket']]['status'], tickets[pr['ticket']]['assignee_ok'])]
+    return {'enabled': True, 'repo': identity.GITHUB_REPO, 'prs': ready}
 
 
 def sync_jql():
@@ -115,6 +156,11 @@ def collect(directory=DEFAULT_OUT, max_age=0, sync=False):
             retain_or_update('jira', collect_jira(prs.get('open_prs', [])))
         except (OSError, RuntimeError, ValueError, SystemExit, KeyError) as exc:
             failures['jira'] = str(failure_for('Jira', exc))
+        if identity.GITHUB_REPO and config.get('jira', 'site'):
+            try:
+                updates['reviews'] = dict(collect_reviews(), generated_at=stamp())
+            except (OSError, RuntimeError, ValueError, SystemExit, KeyError) as exc:
+                failures['reviews'] = str(failure_for(getattr(exc, 'service', 'GitHub'), exc))
         if sync:
             for name, label, collect_source in (('sync_tickets', 'Jira', collect_sync_tickets),
                                                 ('merged_prs', 'GitHub', collect_merged_prs)):

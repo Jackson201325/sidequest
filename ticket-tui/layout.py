@@ -17,7 +17,7 @@ from sidequest.reconcile import crew_label, handed_off, idle_reason, view  # noq
 
 # Lane glyphs: filled = your move, empty = waiting, ? = unclear.
 LANE_GLYPH = {"Needs me": "●", "Waiting": "○", "Clarify": "?", "Done": "✓"}
-VIEW_GLYPH = {**LANE_GLYPH, "In Dev": "◆", "AI": "✦", "Hidden": "⊘"}
+VIEW_GLYPH = {**LANE_GLYPH, "In Dev": "◆", "AI": "✦", "Hidden": "⊘", "Code reviews": "▣"}
 CI_GLYPH = {"green": "✓", "failing": "✗", "pending": "…", "mixed": "~"}
 
 # Focused panel: heavy border; other panel: light rounded border. Focus is visible by shape.
@@ -61,6 +61,10 @@ def turn_label(ticket):
     names = [n.strip() for n in owner.split(",") if n.strip()]
     first = names[0].split()[0] if " " in names[0] and not names[0].islower() else names[0]
     return first + (f" +{len(names) - 1}" if len(names) > 1 else "")
+
+
+def author_label(ticket):
+    return ", ".join(dict.fromkeys(p.get("author") or "?" for p in ticket.prs))
 
 
 FEEDBACK_MARK = "(PR feedback)"
@@ -116,9 +120,9 @@ def cell(text, size, right=False):
     return (text.rjust(size - 1) + " ") if right else text.ljust(size)
 
 
-def table_header(cols):
+def table_header(cols, turn="TURN"):
     return "".join([cell("", cols["glyph"]), cell("", cols["agent"]), cell("KEY", cols["key"]), cell("TITLE", cols["title"]),
-                    cell("STATUS", cols["stage"]), cell("TURN", cols["turn"]), cell("PR", cols["pr"]),
+                    cell("STATUS", cols["stage"]), cell(turn, cols["turn"]), cell("PR", cols["pr"]),
                     cell("WAIT", cols["age"], True), cell("WHEN", cols["when"], True)])
 
 
@@ -126,7 +130,7 @@ def table_row(ticket, cols, when="", agent=" "):
     """(glyph, rest): the worker's glyph, key and title first, then the workflow fields."""
     glyph = cell(LANE_GLYPH.get(ticket.lane, " "), cols["glyph"])
     rest = "".join([cell(agent, cols["agent"]), cell(ticket.key, cols["key"]), cell(ticket.title, cols["title"]),
-                    cell(stage_label(ticket, cols["stage"]), cols["stage"]), cell(turn_label(ticket), cols["turn"]),
+                    cell(stage_label(ticket, cols["stage"]), cols["stage"]), cell(author_label(ticket) if ticket.review else turn_label(ticket), cols["turn"]),
                     cell(pr_label(ticket), cols["pr"]), cell(ticket.wait_label, cols["age"], True),
                     cell(when, cols["when"], True)])
     return glyph, rest
@@ -175,6 +179,7 @@ def card(ticket, clock, last_commit_at=None, environment="", stale_days=2, local
     index = stage_context(ticket)["index"]
     stage = STAGE_LABELS[index] if index is not None else "Stage unclear"
     label = ("since assignment" if ticket.wait_source == "First Jira assignment to you" else
+             "PR open" if ticket.wait_source == "PR opened" else
              "in status" if ticket.wait_source == "Jira status transition" else "observed wait" if ticket.wait_source else "waiting")
     waiting = f"{label} {ticket.wait_label}"
     if ticket.lane != "Needs me" and ticket.age >= stale_days:

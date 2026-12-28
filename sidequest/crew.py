@@ -14,14 +14,14 @@ DEFAULT_WORKER = "claude --model claude-opus-5-6 --effort medium"
 DEFAULT_CHALLENGER = "claude --model claude-opus-5-6 --effort medium"
 
 
-def hook_settings(key, data, sidequest=None):
+def hook_settings(key, data, sidequest=None, review=False):
     """Claude Code settings: each prompt marks the worker working; a permission request, or a finished
     turn that asks a question, marks it waiting; a finished turn that only reports marks it idle; a state
     the worker reported itself is kept (runs.hook); a tool that runs after
     a permission request marks it working again. With sidequest, a stop after a ready ship-check
     starts the challenger (`sidequest crew KEY --after-stop`)."""
     def entry(event):
-        return [{"hooks": [{"type": "command", "command": f"{data} run {key} hook {event}"}]}]
+        return [{"hooks": [{"type": "command", "command": f"{data} run {key} hook {event}" + (" --review" if review else "")}]}]
     stop = entry("stop")
     if sidequest:
         stop[0]["hooks"].append({"type": "command", "command": f"{sidequest} crew {key} --after-stop"})
@@ -38,10 +38,10 @@ def claude_code(argv):
     return False
 
 
-def worker_command(command, key, data, sidequest=None):
+def worker_command(command, key, data, sidequest=None, review=False):
     """The worker's command line; Claude Code also gets the reporting hooks."""
     if claude_code(shlex.split(command)):
-        return command + " --settings " + shlex.quote(hook_settings(key, data, sidequest))
+        return command + " --settings " + shlex.quote(hook_settings(key, data, sidequest, review))
     return command
 
 
@@ -252,6 +252,75 @@ def dispatch(keys, find_worktree, tickets, launch, data, at, again=False, dry_ru
         lines.append((f"{key}: the {agent} pane was gone; " if gone else f"{key}: ")
                      + (f"prompt sent to the open {agent} pane at {step}" if reused else f"{agent} started at {step}")
                      + why)
+    return lines, skipped
+
+
+def review_prompt(key, prs, data):
+    """The worker that reviews a teammate's PR(s) for one ticket. It drafts; the person posts."""
+    report = f"{data} run {key} set"
+    listed = ", ".join(f"#{pr['number']} by {pr.get('author') or '?'} ({pr.get('url') or 'no URL'})" for pr in prs)
+    apps = " and ".join(f"`{data} review-app --pr {pr['number']} --json`" for pr in prs)
+    return "\n".join([
+        f"You are the Sidequest reviewer for {key}: {listed}. A teammate wrote this. Work only in this detached "
+        "review worktree.",
+        f"Run `{data} skill review` and follow it. Report each step as you begin it, and finish every step before "
+        "you stop:",
+        f"1. read: run `{report} read working`. First confirm that the PR is still open, not a draft and still waits "
+        f"for a review in Jira. If not, run `{report} report ready --note \"No longer needs a review: <why>\"` and stop.",
+        f"2. test-local: run `{report} test-local working`, then do the local check. Always do it.",
+        f"3. review-app: run `{report} review-app working`, then {apps}, and check the same criteria there. "
+        "When there is no review app or no login, continue and put that gap in the report.",
+        f"4. report: run `{report} report working`, then double-check every finding and write code-review.md.",
+        "Before you call something wrong, look for the reason behind it. You were not part of every conversation, so "
+        "the author may know something that you do not. If you cannot prove a problem, ask a question instead.",
+        f"Then run `{report} report ready --note \"<verdict>: <n> defects, <m> questions\"`, show the verdict and the "
+        "draft comments, and stop.",
+        f"If you need the person, run `{report} <step> waiting --note \"<what you need>\"`, then ask. If a step "
+        f"cannot be done at all, run `{report} <step> failed --note \"<why>\"` and explain.",
+        "Never post a comment or a review, approve, push, merge, edit the author's branch or change Jira. The person "
+        "decides what to post.",
+    ])
+
+
+def dispatch_reviews(keys, prs, prepare, tickets, launch, data, at, again=False, dry_run=False, alive=None):
+    """Start a reviewer for each ticket in the Code reviews list. Returns (lines, any skipped).
+    prs: {key: its listed PRs}. prepare(key, number) gives the review worktree's path. alive(key): see dispatch."""
+    lines, skipped = [], False
+    for key in keys:
+        listed, path, reason = prs.get(key) or [], tickets / key / runs.REVIEW_FILE, None
+        try:
+            record = runs.read(path)
+        except ValueError as exc:
+            record, reason = None, str(exc)
+        if not listed:
+            reason = "not in the Code reviews list; refresh the dashboard (r) first"
+        elif any(pr.get("is_cross_repository") for pr in listed):
+            reason = "its PR comes from a fork; read the code before you run it on this machine"
+        elif record and record["state"] in ("working", "queued") and not again and not (alive and alive(key) is False):
+            reason = f"a reviewer is already {record['state']} at {record['step']}; use --again if it stopped"
+        if reason:
+            lines.append(f"skip {key}: {reason}")
+            skipped = True
+            continue
+        numbers = ", ".join("#" + str(pr["number"]) for pr in listed)
+        if dry_run:
+            lines.append(f"would review {key} ({numbers})")
+            continue
+        try:
+            folder = prepare(key, listed[0]["number"])
+        except (OSError, RuntimeError) as exc:
+            lines.append(f"skip {key}: {exc}")
+            skipped = True
+            continue
+        first = runs.REVIEW_STEPS[0]
+        runs.update(path, key, first, "queued", "Dispatched by sidequest crew --review", at)
+        try:
+            reused = launch(key, folder, review_prompt(key, listed, data)) is True
+        except RuntimeError as exc:
+            runs.update(path, key, first, "failed", f"Could not start the reviewer: {exc}", at)
+            raise
+        lines.append(f"{key}: " + ("prompt sent to the open reviewer pane" if reused else "reviewer started")
+                     + f" for {numbers}")
     return lines, skipped
 
 

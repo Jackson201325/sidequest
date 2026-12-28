@@ -24,7 +24,7 @@ from sidequest import app_booking, crew, qa, runs, terminal_mode
 from sidequest import terminal
 from sidequest.application import build_workflow
 
-from core import Store, Ticket, now, parse_time, rank, tickets_from
+from core import Store, Ticket, now, parse_time, rank, reviews_from, tickets_from
 from sidequest.environments import fetch_environments
 from sidequest.ticket_keys import branch_keys, is_key, linked_ticket
 from sidequest import reconcile
@@ -41,7 +41,7 @@ from detail_views import DetailViews, readable_date, source_age, wrap  # noqa: F
 
 WORKFLOW = Path(__file__).resolve().parents[1]
 ROOT = Path(config.workspace_repository() or WORKFLOW).expanduser().resolve()
-VIEWS = ["All", "AI", "In Dev", "Needs me", "Waiting", "Clarify", "Hidden"]
+VIEWS = ["All", "AI", "In Dev", "Needs me", "Waiting", "Clarify", "Hidden", "Code reviews"]
 # Right-pane views: key, tab label, internal name.
 TABS = [("a", "Activity", "Activity"), ("i", "AI", "AI"), ("p", "Plan", "Plan"), ("d", "Updates", "Updates"),
         ("c", "Questions", "Questions"), ("m", "Meetings", "Meetings"), ("v", "Overview", "Overview"),
@@ -52,7 +52,7 @@ PLANS = qa.tickets_dir()
 AI_GROUPS = ("NEEDS YOU", "WORKING", "WITH OTHERS", "NO WORKER")
 # Bottom bar. On narrow terminals descriptions shorten first, then MOVE is dropped, then DO.
 # (key, description, short description used when the terminal is narrow)
-FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-7", "lane", ""), ("/", "search", "search")]),
+FOOTER = [("MOVE", [("j/k", "tickets", ""), ("h/l", "pane", ""), ("1-8", "lane", ""), ("/", "search", "search")]),
           ("DO", [("Space", "open menu", "menu"), ("w", "go to worktree", "work"), ("r", "refresh", "refresh"),
                   ("o", "sort", "sort"), ("+/-", "resize sections", "size")]),
           ("", [("?", "help", "help"), ("q", "quit", "quit")])]
@@ -76,16 +76,17 @@ def run_crew(args):
     return (lines[-1] if lines else 'sidequest crew exited with status ' + str(done.returncode))[:200]
 
 
-def run_archive(key):
+def run_archive(key, review=False):
     """Archive a ticket's worker record through `sidequest-data run`, the only writer of run.json."""
     try:
-        done = subprocess.run([sys.executable, '-B', str(DATA_CLI), 'run', key, 'archive'], capture_output=True,
+        done = subprocess.run([sys.executable, '-B', str(DATA_CLI), 'run', key, 'archive',
+                               *(['--review'] if review else [])], capture_output=True,
                               text=True, timeout=30, stdin=subprocess.DEVNULL,
                               env=dict(os.environ, SIDEQUEST_TICKETS_DIR=str(PLANS)))
     except subprocess.TimeoutExpired:
         return 'sidequest-data run archive timed out'
     if done.returncode == 0:
-        return f'Archived the worker record for {key} (run.archived.json)'
+        return f'Archived the worker record for {key} ({"review-" if review else ""}run.archived.json)'
     lines = [line.strip() for line in (done.stdout + done.stderr).splitlines() if line.strip()]
     return (lines[-1] if lines else 'sidequest-data run exited with status ' + str(done.returncode))[:200]
 
@@ -224,6 +225,8 @@ def worktrees():
                 result[key] = path
             if linked_ticket(branch=branch or ""):
                 linked[linked_ticket(branch=branch)] = path
+            elif branch is None and Path(path).name.startswith("review-"):
+                result[Path(path).name] = path
         # A confirmed branch link wins over a separate ticket-named worktree, whatever the listing order.
         result.update(linked)
     except (RuntimeError, OSError, subprocess.TimeoutExpired):
@@ -245,7 +248,12 @@ def demo_sources():
     ]}
     environments = {"entries": {"901": {"status": "Building", "checked_at": clock.isoformat()},
                                 "902": {"status": "Web up", "checked_at": clock.isoformat()}}}
-    return jira, prs, environments
+    reviews = {"generated_at": clock.isoformat(), "prs": [
+        {"ticket": "DEMO-905", "number": 905, "title": "Round totals once", "author": "teammate", "ci": "green",
+         "created_at": (clock - timedelta(days=3)).isoformat(),
+         "jira": {"summary": "Round totals once", "status": "Ready for Code Review", "assignee": "Teammate",
+                  "assignee_ok": False}}]}
+    return jira, prs, environments, reviews
 
 
 EVIDENCE_EVENTS = ("jira", "prs", "worklog", "worktrees", "heroku", "heroku_error")
@@ -307,6 +315,7 @@ class App:
                         for t in tickets_from(self.evidence.jira, self.evidence.prs, self.evidence.fallback, self.evidence.windows,
                                               config.get('jira', 'projects', []))]
         self.tickets = ordered(self.tickets, self.sort_mode, self.sort_descending, self.evidence.worklog)
+        self.reviews = reviews_from(self.evidence.reviews, self.evidence.windows)
         if previous:
             self.index = next((i for i, t in enumerate(self.visible()) if t.key == previous.key), self.index)
         self.fitted_cache = None  # new tickets and evidence: the cached view is out of date
@@ -471,6 +480,9 @@ class App:
         if terminal_mode.action_mode(os.environ, config.SETTINGS) == 'shell':
             self.message = "Crew workers need their own windows; run Sidequest inside tmux or Herdr (sidequest up)"
             return
+        if ticket.review:
+            self.review_worker(ticket)
+            return
         create = not ticket.worktree
         if create and not config.workspace_repository():
             self.message = 'Configure workspace.repository (or SIDEQUEST_REPO) first'
@@ -512,6 +524,25 @@ class App:
         self.background("crew", ("Creating the worktree and starting a worker for " if create
                                  else "Starting crew worker for ") + ticket.key, task)
 
+    def review_worker(self, ticket):
+        """Space c in Code reviews: confirm, then start (or restart) the reviewer in its own detached worktree."""
+        record = self.views.review_record(ticket, PLANS)
+        running = bool(record and record["state"] in ("working", "queued"))
+        numbers = ", ".join(f"#{p['number']}" for p in ticket.prs)
+        first = (f"Restart the reviewer (recorded as {record['state']} at {record['step']})" if running
+                 else f"Review {numbers} again" if record else f"Review {numbers}: local check, review app, draft comments")
+        if self.choose(f"CODE REVIEW FOR {ticket.key}", [first, "Cancel"],
+                       "Runs the PR's code in its own worktree; posts nothing · Enter · Esc cancel") != 0:
+            self.message = "Code review cancelled"
+            return
+        args = ["--review", ticket.key] + (["--again"] if running else [])
+
+        def task():
+            result = run_crew(args)
+            self.events.put(("worktrees", worktrees()))
+            return result
+        self.background("crew", "Starting the reviewer for " + ticket.key, task)
+
     def toggle_hidden(self, ticket):
         """Space h: hide the ticket from every lane and AI mode, or show a hidden one again. Local only."""
         if ticket.key in self.hidden:
@@ -527,17 +558,17 @@ class App:
         if self.demo:
             self.message = "Demo: archiving crew workers is disabled"
             return
-        record = self.views.run_record(ticket.key, PLANS)
+        record = self.worker_record(ticket)
         if not record:
             self.message = f"No crew worker record for {ticket.key}"
             return
         choice = self.choose(f"CLEAN {ticket.key}", [f"Archive the worker record ({record['step']} · {record['state']})",
                                                      "Cancel"],
-                             "Moves run.json to run.archived.json; the worker itself keeps running · Enter · Esc cancel")
+                             "Moves the record to a .archived.json file; the worker itself keeps running · Enter · Esc cancel")
         if choice != 0:
             self.message = "Archive cancelled"
             return
-        self.background("crew", "Archiving the worker record for " + ticket.key, lambda: run_archive(ticket.key))
+        self.background("crew", "Archiving the worker record for " + ticket.key, lambda: run_archive(ticket.key, ticket.review))
 
     def crew_manager(self):
         """Space C: the manager in a pane below the dashboard inside tmux or Herdr, else in this terminal."""
@@ -584,6 +615,9 @@ class App:
                                       "cwd": str(folder), "label": "Meeting"}
 
     def start_work(self, ticket):
+        if ticket.review:
+            self.message = f"{ticket.key} is a teammate's ticket; Space c starts a code review"
+            return
         if self.demo:
             self.message = 'Demo: creating worktrees is disabled'
             return
@@ -679,7 +713,7 @@ class App:
             if not quiet:
                 self.message = 'Heroku is disabled; configure heroku.pipeline to enable it'
             return
-        numbers = sorted({p["number"] for t in self.tickets for p in t.prs})
+        numbers = sorted({p["number"] for t in self.tickets + self.reviews for p in t.prs})
         if numbers:
             self.background("heroku", "Loading Heroku environments", lambda: fetch_environments(
                 numbers, run, config.get('heroku', 'pipeline')), "heroku", quiet=quiet)
@@ -710,11 +744,13 @@ class App:
         if view == "Hidden":
             rows = self.all_rows("All")
             keys = {t.key for t in rows}
-            rows += [t for t in self.all_rows("AI") if t.key not in keys]
+            rows += [t for t in self.all_rows("AI") + self.reviews if t.key not in keys]
             return [t for t in rows if t.key in self.hidden]
         return [t for t in self.all_rows(view) if t.key not in self.hidden]
 
     def all_rows(self, view):
+        if view == "Code reviews":
+            return list(self.reviews)
         rows = [t for t in self.tickets if self.in_view(t, view)]
         if view == "AI":
             # A ticket that left your queue shows only while its worker still runs.
@@ -797,14 +833,24 @@ class App:
         views = views or {t.key: self.ai_view(t) for t in rows}
         return sum(bool(views[t.key] and views[t.key].needs_person) for t in rows)
 
+    def worker_record(self, ticket):
+        return self.views.review_record(ticket, PLANS) if ticket.review else self.views.run_record(ticket.key, PLANS)
+
     def agent_glyph(self, ticket):
         """One character for the ticket's worker in a lane row: ⚠, its state's glyph, or blank."""
+        if ticket.review:
+            record = self.worker_record(ticket)
+            return runs.glyph(record["state"], self.views.frame) if record else " "
         shown = self.ai_view(ticket)
         if not shown:
             return " "
         return "⚠" if shown.warn else runs.glyph(shown.drawn["state"], self.views.frame)
 
     def list_title(self, rows):
+        if self.view == "Code reviews":
+            asking = sum(bool(r) and r["state"] in ("waiting", "failed", "ready") for r in map(self.worker_record, rows))
+            return (f"Code reviews {len(rows)}" + (f" · ✦ {asking} need you" if asking else "")
+                    + (f"  /{self.query}" if self.query else ""))
         needs = self.ai_needs_you(self.lane_rows("AI"))
         return (f"Tickets {len(rows)}" + (f" · ✦ {needs} need you" if needs else "")
                 + (f"  /{self.query}" if self.query else ""))
@@ -985,7 +1031,7 @@ class App:
 
     def animating(self):
         """True while an agent shown on screen is active, so its glyph keeps moving."""
-        records = [self.views.run_record(t.key, PLANS) for t in self.visible()]
+        records = [self.worker_record(t) for t in self.visible()]
         return any(record and record["state"] in runs.ACTIVE for record in records)
 
     def details(self, ticket):
@@ -1023,7 +1069,7 @@ class App:
                 selected.key if selected else None, tuple(self.jobs), tuple(evidence.refresh_errors),
                 evidence.environment_error, self.standup_time, int(time.time() // 60), self.views.frame,
                 self.views.run_version(self.views.run_paths(PLANS) if self.view == "AI" else
-                                       [PLANS / selected.key / "run.json"] if selected else []),
+                                       [PLANS / selected.key / (runs.REVIEW_FILE if selected.review else "run.json")] if selected else []),
                 self.ai_fold, self.ai_compact,
                 self.ai_activity)
 
@@ -1207,7 +1253,7 @@ class App:
                 self.draw_pipeline(top, panel_h, list_w, rows, capacity, list_active, clock)
                 rows = []
             else:
-                self.put(top + 1, 1, table_header(cols), curses.A_DIM, inner_w)
+                self.put(top + 1, 1, table_header(cols, "AUTHOR" if self.view == "Code reviews" else "TURN"), curses.A_DIM, inner_w)
                 self.draw_box(top, 0, panel_h, list_w, title, list_active, scroll_label(self.offset, capacity, len(rows)))
             ci_x = 1 + cols["glyph"] + pr_glyph_offset(cols)
             for i, item in enumerate(rows[self.offset:self.offset + capacity], self.offset):
@@ -1224,7 +1270,7 @@ class App:
                     self.put(y, ci_x + len(pr_cell[0]) + 1, pr_cell[1],
                              sel | bold | self.tone(pr_cell[1]), 1)
             if not rows and self.view != "AI":
-                self.put(top + 3, 2, "No matching tickets. r: refresh  /: search  Esc: clear", curses.A_DIM)
+                self.put(top + 3, 2, self.empty_text(), curses.A_DIM)
         if preview_rect:
             top, px, panel_h, pw = preview_rect
             title = (f"{ticket.key} · {ticket.title}" if ticket else "No ticket") + (" · agent" if self.view == "AI" else "")
@@ -1239,7 +1285,7 @@ class App:
             if sum(len(t) for t, _ in tabs) > detail_width:
                 tabs = tab_strip(True)
             if self.view == "AI":
-                tabs = [(" ✦ AI mode: this ticket's worker · 1, 3-7 back to the ticket lanes ", accent)]
+                tabs = [(" ✦ AI mode: this ticket's worker · 1, 3-8 back to the ticket lanes ", accent)]
             self.put_parts(top + 1, x - 1, tabs, x + detail_width)
             summary, y0 = view.summary, top + 3
             for i, line in enumerate(summary):
@@ -1271,6 +1317,14 @@ class App:
         if overlay:
             overlay()
         self.screen.refresh()
+
+    def empty_text(self):
+        if self.view != "Code reviews" or self.query:
+            return "No matching tickets. r: refresh  /: search  Esc: clear"
+        if not self.evidence.reviews and not (config.get("github", "repository") and config.get("jira", "site")):
+            return "Code reviews need github.repository and jira.site in the configuration"
+        return ("No teammate PR is ready for a review. r: refresh" if self.evidence.reviews
+                else "Code reviews are not loaded yet. r: refresh")
 
     def prompt(self, label, initial="", on_change=None):
         """Edit one line at the bottom. on_change(value) runs after each edit, the dashboard is
@@ -1320,7 +1374,7 @@ class App:
             curses.curs_set(0)
 
     def open_url(self, ticket, pr=False):
-        known_jira = any(issue.get('key') == ticket.key for issue in self.evidence.jira.get('tickets', []))
+        known_jira = ticket.review or any(issue.get('key') == ticket.key for issue in self.evidence.jira.get('tickets', []))
         url = (ticket.prs[0].get("url") if pr and ticket.prs else
                config.get('jira', 'site').rstrip('/') + f"/browse/{ticket.key}" if not pr and known_jira and is_key(ticket.key) and config.get('jira', 'site') else None)
         from urllib.parse import urlsplit
@@ -1335,8 +1389,8 @@ class App:
             self.message = "Demo: workspace jumps disabled"
             return
         workflow = self.workflow_factory()
-        record = self.views.run_record(ticket.key, PLANS) if self.ai_shown() else None
-        role = self.worker_role(ticket.key, record) if record else None
+        record = self.worker_record(ticket) if self.ai_shown() or ticket.review else None
+        role = ("crew-review:" + ticket.key if ticket.review else self.worker_role(ticket.key, record)) if record else None
 
         def task():
             # In the AI views w and Enter go to the worker's own pane; else the ticket's window.
@@ -1381,7 +1435,7 @@ class App:
                  "  2             ✦ AI console: groups (Needs you, Working; z unfolds the rest); Enter goes to the worker's pane, v cells, L activity",
                  "                ⚠ rework: Jira or the PR sent the work back while the worker is past implement",
                  "                ⚠ merge conflict: the branch conflicts with main (GitHub, else the last fetched base)",
-                 "  7             ⊘ Hidden: tickets you hid with Space h; Space h there shows one again",
+                 "  7 / 8         ⊘ Hidden (Space h hides or shows)   ▣ Code reviews: teammates' ready PRs; Space c starts a reviewer",
                  "  /             Filter while typing (Enter keeps)  Esc  Clear filter, back to list",
                  "",
                  "WAIT starts at the later of Jira status entry or first assignment to you.",
@@ -1590,7 +1644,7 @@ class App:
                 self.console_key(key)
             elif key in ("h", "l", "\n", "\r"):
                 self.focus_pane = "list" if key == "h" else "preview"
-            elif isinstance(key, str) and len(key) == 1 and key in "1234567":
+            elif isinstance(key, str) and len(key) == 1 and key in "12345678":
                 self.view, self.index, self.preview_scroll = VIEWS[int(key) - 1], 0, 0
             elif key == "/":
                 self.blocking(self.search)
