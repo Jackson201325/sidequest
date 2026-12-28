@@ -1,6 +1,6 @@
 ---
 name: sidequest-chat
-description: Read the project's team chat (Teams or Slack) since the last read, keep only messages between people, and save a digest and per-ticket notes. Read-only. sidequest up starts it after each sync; use it also when the user says check my chats, read Teams or catch me up on messages.
+description: Read the project's team chat (Teams or Slack) since the last read, keep only messages between people, and save a digest and per-ticket notes. Read-only. Use it when the user says check my chats, read Teams or catch me up on messages.
 ---
 
 # Read the team chat
