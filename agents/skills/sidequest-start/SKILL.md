@@ -75,6 +75,11 @@ then services, then data access, then output (view, email, file, API response).
 Put a one-line comment directly above each spot:
 `# APP-123 (n): <why this spot matters, under ~80 chars> (plan: Code flow)`
 (use the file's comment syntax: `//`, `<%# %>`, `--`, `<!-- -->`).
+When the ticket changes a rule (availability, stock, price, permissions, visibility), find
+every path that applies that rule, not only the screen the ticket names: search for the check
+itself and list each caller (own pages, partner or public APIs, jobs, order or checkout steps).
+For each affected customer, note which path its users take. Put every path in the plan's Code
+flow, and record any path left out as an explicit scope question.
 Markers are the only code edit this skill makes. They are never committed:
 `{{SIDEQUEST_DATA}} ship-check` lists them as PLAN MARKERS and sidequest-ship removes them.
 

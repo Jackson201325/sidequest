@@ -46,3 +46,8 @@ text in commits, PRs or comments. Review the complete branch diff before publish
 Draft remote changes for review. Ask before pushing, opening a PR, posting replies,
 changing Jira status or assigning reviewers unless the current user has explicitly
 authorized that action. Never merge, deploy, force-push or push to a protected branch.
+
+Standing authorization: when a ticket branch or its PR conflicts with main, merge
+origin/main into it, resolve the conflicts, run the ticket's specs and lint, and push,
+without asking. Commit the ticket's finished work first. Stop and ask only when a
+conflict changes ticket logic or the specs fail after the merge.

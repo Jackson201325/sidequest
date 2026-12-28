@@ -13,7 +13,9 @@ app between worktrees and `app` is configured, run `{{SIDEQUEST_DATA}} app` befo
 Otherwise use the project's own documented commands to start it.
 
 1. Read the ticket and plan, list every acceptance criterion, and run relevant tests
-   (the test command under Project commands, when listed).
+   (the test command under Project commands, when listed). When the ticket changes a rule
+   (availability, stock, price, permissions, visibility), check it on every path in the plan's
+   Code flow (own pages, partner APIs, order steps), and list any unchecked path as a limitation.
 2. Verify each criterion in a local browser using demo data. Report failures before
    capturing success screenshots. Use the browser executable in the qa.browser setting
    when the helper cannot discover Chrome, Chromium or Edge.

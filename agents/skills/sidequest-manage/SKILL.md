@@ -54,7 +54,9 @@ challenge, then qa-review again. Start the next step yourself; do not wait for t
 - A ready challenge on a ticket with an open PR: `crew KEY --again` for qa-review.
 - A view with `rework` true (Jira or the PR sent the work back; the line is in `conflict`): `crew KEY`.
   The worker starts again at implement with that cause and reads the feedback first.
-- A `conflict` that says "conflicts with main": tell the user; the worker or the user updates the branch.
+- A `conflict` that says "conflicts with main": `crew KEY --again` (or `crew KEY` for a worker
+  that is not running). RULES.md authorizes the worker to merge origin/main, resolve, test and
+  push without asking. Tell the user only when the worker stops on a conflict that changes logic.
 Never ask the user what to do next. Stop and tell the user only when a ticket needs them: an open
 question, a permission or credential, a decision outside the plan, a failure no worker can fix,
 shipping (the user runs sidequest-ship), or a ticket without its own worktree. Before `--again`,
