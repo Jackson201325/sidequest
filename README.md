@@ -325,14 +325,12 @@ The agent uses its own connector or MCP server for that chat; without one, it re
 the chat's web app through a browser tool such as Claude in Chrome, where you are
 already signed in. Sidequest never reads or sends chat messages itself.
 
-With `workspace.chat` set, each `sidequest up` that syncs from Jira and GitHub also
-opens a `chat` window. There the agent reads the chat from the last read to now with
-`sidequest-chat`. It keeps chats between people and skips bots, apps and system
+To read the chat, ask an agent to use `sidequest-chat` (for example "check my chats").
+It reads the chat from the last read to now. It keeps chats between people and skips bots, apps and system
 notices. It saves a digest to the data folder's `chat/` and adds messages that name a
 ticket to that ticket folder's `chat.md`. The last read time moves only after a full
 read (`sidequest-data chat done`), so a stopped or failed read starts again from the
-same time. `--offline`, `--dry-run` and a recent `--when-due` sync do not read the
-chat. The agent needs a browser tool for the web app; for Claude Code, for example,
+same time. `sidequest up` does not read the chat. The agent needs a browser tool for the web app; for Claude Code, for example,
 set `workspace.agent_command` to `claude --chrome`.
 
 To use your own workflows instead, set `workspace.agent_tasks` to a list of

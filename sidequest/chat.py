@@ -1,4 +1,4 @@
-"""The team chat check that `sidequest up` starts (workspace.chat): last read time, digests, ticket notes.
+"""The team chat read (workspace.chat): last read time, digests, ticket notes.
 
 Sidequest never reads or sends chat messages. An agent reads them with its own connector or browser
 tool (the sidequest-chat skill) and stores what it found through `sidequest-data chat`. The last read
@@ -8,14 +8,9 @@ from datetime import datetime, timedelta
 import json
 import os
 from pathlib import Path
-import shlex
 import tempfile
 
-from sidequest.sync import Window
-
 FIRST_READ = timedelta(hours=24)
-WINDOW = 'chat'
-DATA = Path(__file__).resolve().parents[1] / 'bin/sidequest-data'
 
 
 def read_since(state_path, now):
@@ -53,16 +48,6 @@ def append(path, heading, text):
     with path.open('a') as handle:
         handle.write(('\n' if path.stat().st_size else '') + '## ' + heading + '\n\n' + body + '\n')
     return path
-
-
-def window(chat, offline, agent_command, cwd):
-    """The `chat` window that `sidequest up` opens to run the read, or None."""
-    if not chat or offline:
-        return None
-    prompt = ('Read the team chat since the last read (use the sidequest-chat skill: run `'
-              + str(DATA) + ' skill chat` and follow it)')
-    argv = shlex.split(agent_command or 'claude') + [prompt]
-    return Window(WINDOW, str(cwd), shlex.join(argv), stay=True)
 
 
 def _write(path, text):

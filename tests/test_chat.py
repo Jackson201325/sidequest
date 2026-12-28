@@ -74,20 +74,9 @@ class ChatHelperTests(unittest.TestCase):
         self.assertIn('workspace.chat', ran.stderr)
 
 
-class ChatWindowTests(unittest.TestCase):
-    def test_up_opens_a_chat_window_only_online_with_a_team_chat(self):
-        from sidequest import chat
-        window = chat.window('teams', offline=False, agent_command='claude --chrome', cwd='/repo')
-        self.assertEqual((window.name, window.path, window.stay), ('chat', '/repo', True))
-        self.assertTrue(window.command.startswith('claude --chrome '), window.command)
-        self.assertIn('sidequest-data', window.command)
-        self.assertIn('skill chat', window.command)
-        self.assertIsNone(chat.window('teams', offline=True, agent_command='claude', cwd='/repo'))
-        self.assertIsNone(chat.window('', offline=False, agent_command='claude', cwd='/repo'))
-
-
+class UpTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('tmux'), 'tmux is not installed')
-    def test_an_offline_up_says_it_skips_the_chat_read(self):
+    def test_up_opens_no_chat_window_and_reads_no_chat(self):
         with tempfile.TemporaryDirectory(prefix='sq-chat-up-') as folder:
             home = Path(folder).resolve()
             repo = home / 'repo'
@@ -102,7 +91,7 @@ class ChatWindowTests(unittest.TestCase):
             ran = subprocess.run([sys.executable, '-B', str(ROOT / 'bin/sidequest'), 'up', '-n', '--dry-run'],
                                  cwd=repo, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
             self.assertIn('Dry run: nothing changed.', ran.stdout, ran.stderr)
-            self.assertIn('chat     skipped with --offline', ran.stdout)
+            self.assertNotIn('chat     skipped', ran.stdout)
             self.assertNotIn('window   chat', ran.stdout)
 
 if __name__ == '__main__':

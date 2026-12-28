@@ -933,6 +933,9 @@ failed first; ticket-tui/test_ai_console.py covers the AI-mode group, count and 
 2026-11-19: sidequest-implement now says to build only what the criteria ask for (extras go to the Finish
 reply as suggestions) and to style new UI with the page's existing components, classes and look. The
 whole-change review removes changes no criterion asks for and UI that does not match its page.
+2026-11-25: No chat window on sync. tests/test_chat.py failed first. `sidequest up` no longer closes and opens
+a `chat` window, and --offline no longer prints a chat skip line. The sidequest-chat skill and
+`sidequest-data chat` stay; an agent reads the chat only when the user asks. Verification: bin/check.
 2026-12-01: Crew models. tests/test_wiring.py and tests/test_crew.py failed first. Workers now default to
 Opus 5.5 (crew.worker_command), and the manager and the challenger default to Fable 5.2. The ship-check
 review subagent uses model "fable", so a model stronger than the worker still reviews its diff, and the
