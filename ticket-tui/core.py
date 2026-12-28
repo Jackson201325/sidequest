@@ -109,6 +109,7 @@ class Ticket:
     wait_since: str = ""
     wait_source: str = ""
     wait_seconds: float | None = None
+    review: bool = False  # a teammate's ticket in the Code reviews lane
 
     @property
     def wait_duration_seconds(self):
@@ -157,6 +158,29 @@ def tickets_from(jira, prs, fallback=None, worktrees=None, projects=()):
 
 SIGNAL_FIELDS = ("turn", "action", "status", "assignee", "PRs")
 FLIP_BACK_SECONDS = 15 * 60
+
+
+def reviews_from(reviews, windows=None, clock=None):
+    """Code reviews lane: one Ticket per teammate's ticket with its ready PRs, the longest open first.
+    It is always the person's turn, so these tickets skip the ownership rules and the saved clock."""
+    clock, found = clock or now(), {}
+    for pr in (reviews or {}).get("prs", []):
+        jira = pr.get("jira") or {}
+        ticket = found.get(pr.get("ticket"))
+        if not ticket:
+            ticket = found[pr["ticket"]] = Ticket(
+                pr["ticket"], jira.get("summary") or pr.get("title") or "", jira.get("status") or "Unknown",
+                jira.get("priority") or "", jira.get("assignee") or "Unknown", jira.get("assignee_ok"),
+                updated=jira.get("updated") or "", issue_type=jira.get("issue_type") or "", court="me", lane="Needs me",
+                worktree=(windows or {}).get("review-" + pr["ticket"], ""), wait_source="PR opened", review=True)
+        ticket.prs.append(pr)
+    for ticket in found.values():
+        ticket.wait_since = min((p["created_at"] for p in ticket.prs if p.get("created_at")), default="")
+        ticket.wait_seconds = business_seconds(parse_time(ticket.wait_since) or clock, clock)
+        ticket.age = int(ticket.wait_seconds // (8 * 3600))
+        ticket.action = "Review " + ", ".join(f"PR #{p['number']} by {p.get('author') or '?'}" for p in ticket.prs)
+        ticket.evidence = ticket.reason = "A teammate's PR is ready for a review"
+    return sorted(found.values(), key=lambda ticket: -ticket.wait_seconds)
 
 
 def signal_diff(before, after):

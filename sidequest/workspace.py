@@ -6,7 +6,7 @@ import subprocess
 from typing import Optional
 
 from sidequest.workspaces import branch_name
-from sidequest.worktrees import lookup
+from sidequest.worktrees import lookup, parse_worktrees
 
 
 @dataclass(frozen=True)
@@ -99,6 +99,23 @@ class GitWorkspace:
         revision = self._git('rev-parse', '--verify', '--end-of-options', source + '^{commit}').stdout.strip()
         return WorkspacePlan(**intent, state='preview', path=str(folder), branch=branch,
                              base=source, revision=revision, local=local)
+
+    def review_worktree(self, key, number):
+        """A detached worktree at PR `number`'s head, for reviewing a teammate's PR: review-KEY beside the other
+        worktrees. Fetches only that PR. An existing review worktree is returned as it is."""
+        repo = Path(self._git('rev-parse', '--show-toplevel').stdout.strip())
+        folder = (self.worktrees_dir or repo.parent) / ('review-' + key.upper())
+        for path, branch in parse_worktrees(self._git('worktree', 'list', '--porcelain').stdout):
+            if Path(path) == folder and branch is None and folder.is_dir():
+                return str(folder)
+        if folder.exists() or folder.is_symlink():
+            raise RuntimeError(str(folder) + ' already exists and is not a review worktree')
+        ref = 'refs/sidequest/review/%d' % number
+        self._git('fetch', '--quiet', '--no-tags', 'origin', '+refs/pull/%d/head:%s' % (number, ref))
+        folder.parent.mkdir(parents=True, exist_ok=True)
+        self._git('worktree', 'add', '--detach', str(folder), ref)
+        self._copy_local_files(folder)
+        return str(folder)
 
     def preview_branch(self, branch, base=None):
         """The worktree for an existing branch (local or origin), for a PR with no ticket key."""

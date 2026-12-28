@@ -16,10 +16,19 @@ def gh_output(args):
 
 
 def list_open_prs(limit=100, *, include_activity=False):
+    return _open_prs(['--author', tr.configured_author()], limit)
+
+
+def list_review_prs(limit=300):
+    """Every open PR that is not a draft and that somebody else wrote (read-only)."""
+    return _open_prs(['--search', 'draft:false -author:' + tr.configured_author()], limit, ',author')
+
+
+def _open_prs(chosen, limit, extra=''):
     fields = ('number,title,url,isDraft,reviewDecision,statusCheckRollup,updatedAt,headRefName,'
               'headRefOid,createdAt,isCrossRepository,reviewRequests,mergeable')
-    raw = gh_output(['gh', 'pr', 'list', '--repo', GITHUB_REPO, '--author',
-                       tr.configured_author(), '--state', 'open', '--json', fields, '--limit', str(limit)])
+    raw = gh_output(['gh', 'pr', 'list', '--repo', GITHUB_REPO, *chosen,
+                       '--state', 'open', '--json', fields + extra, '--limit', str(limit)])
     try:
         rows = json.loads(raw)
     except ValueError:

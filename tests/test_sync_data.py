@@ -73,6 +73,7 @@ class SyncCollectionTests(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         for name, value in (('collect_prs', {'enabled': True, 'open_prs': []}),
+                            ('collect_reviews', {'enabled': True, 'prs': []}),
                             ('collect_jira', {'enabled': True, 'jira_available': True, 'tickets': []})):
             patcher = patch.object(collector, name, return_value=value)
             patcher.start()

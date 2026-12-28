@@ -307,6 +307,7 @@ test commands, branch conventions and environment booking rules.
 | `sidequest-qa-review-app` | Check an open PR on its Heroku review app |
 | `sidequest-ship` | Review, test, prepare scoped commits and a PR |
 | `sidequest-feedback` | Read complete review threads, fix issues and draft replies |
+| `sidequest-review` | Review a teammate's PR: always check it locally and on its review app, double-check each finding, then draft comments (posts nothing without approval) |
 | `sidequest-triage` | Investigate a supplied error and reproduce it with fixtures |
 | `sidequest-where` | Resume a ticket: print its state, last activity, blockers and next step (read-only) |
 | `sidequest-manage` | The crew manager: see every ticket and worker, say what needs you, start or resume workers |
@@ -366,7 +367,7 @@ agent session, invoke a skill by name, for example `$sidequest-start APP-123`.
 
 A project adds its own steps without copying a skill: put only the differences in
 `~/.config/sidequest/projects/NAME/skills/WORKFLOW.md`, where WORKFLOW is `start`, `ship`,
-`feedback`, `qa-local`, `qa-review-app` or `triage`. `sidequest-data skill ship` prints the
+`feedback`, `qa-local`, `qa-review-app`, `review` or `triage`. `sidequest-data skill ship` prints the
 generic steps, then a "Project additions" section that wins where the two differ.
 
 Commands also belong in settings rather than in skill text: `checks.test` (it may use
@@ -557,6 +558,7 @@ environment reads and external programs. It only reads the source.
 | `gl`/`gL` | Next or previous ticket that needs you |
 | `1`, `3`–`6` | All, In Dev (implementation or rework, from the Jira status), Needs me, Waiting, Clarify |
 | `7` | ⊘ Hidden: the tickets you hid with Space `h`; Space `h` there shows one again |
+| `8` | ▣ Code reviews: teammates' open PRs whose ticket is ready for a code review; Space `c` there starts a reviewer |
 | `2` | ✦ AI mode: every ticket's crew pipeline (Blocked tickets are hidden); the details show the selected ticket's worker and history. A row shows the agent state, its age in an AGE column, the title, then, in its own column under `→ REASON`, the first clause of the reason when the worker waits or failed; the details show the whole note. Below 100 columns a row names only the current step, its state, the title and the reason It is a manager's console: rows are grouped NEEDS YOU (⚠ first), WORKING, WITH OTHERS and NO WORKER; the last two fold into one line until `z`. Rows are compact (`v` shows the six pipeline cells). The details show the selected worker's pipeline, SYNC and history; `L` swaps them for one activity feed of every worker. `Enter` (and `w` in the AI tab or AI mode) goes to the worker's own tmux pane (its window, then the pane; a window zoomed on another pane un-zooms), and `D` works as in the AI tab. The dashboard never reads or types into a worker's pane: go there with `w` or `Enter`. |
 | `/` | Search; the list filters while you type and shows the match count. Enter keeps it, Esc restores the previous search |
 | `a/i/p/d/c/m/v/s/f/u` | Activity, AI (the ticket's crew pipeline and SYNC block; `w` goes to the worker's tmux pane), Plan, Updates, Questions, Meetings, Overview, Work log, Flow, Standup |
@@ -771,9 +773,21 @@ A manager agent watches every ticket; one worker agent per ticket worktree does 
 sidequest crew                  # open the manager (Opus) in a pane below this one; talk to it there
 sidequest crew --continue       # continue the last manager chat; --new starts a new one
 sidequest crew APP-1 APP-2      # start a worker (Opus) in each ticket's worktree window, in the background
+sidequest crew --review         # teammates' PRs that are ready for a review
+sidequest crew --review APP-9   # start a reviewer for that ticket's PR
 sidequest crew --status         # every worker's step and state, the ones waiting on you first
 sidequest crew --status --json  # each worker's run.json record and the shared view; hidden tickets only counted
 ```
+
+**Code reviews.** Lane `8` lists other people's open PRs that are not drafts and not approved, when the
+Jira ticket is in Ready for Code Review, Code Review or In Review, or in In Code Review and assigned to you.
+A PR without a ticket key is not listed. It needs `github.repository` and `jira.site`, and `r` refreshes it.
+Space `c` starts a reviewer in a detached worktree (`review-APP-9`, beside the others). It reads the ticket
+and the diff, checks the PR locally and on its review app, double-checks each finding, writes `code-review.md`
+in the ticket folder and drafts comments. It posts nothing: you decide. When it cannot prove a problem, or the
+reason may be in a conversation it did not see, it asks a question instead. The reviewer runs the PR's code on
+your machine with your `workspace.copy_files`; a PR from a fork is never started. Sidequest does not remove
+review worktrees; use `git worktree remove` when you are done.
 
 Each worker runs the bundled workflows in order: start (skipped when plan.md exists),
 implement, qa-local and ship-check. Qa-local ends with the `sidequest-data qa-shot` screenshots and

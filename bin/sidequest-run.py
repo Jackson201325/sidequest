@@ -11,6 +11,9 @@ Writes only <tickets folder>/KEY/run.json (SIDEQUEST_TICKETS_DIR overrides the f
   sidequest-data run APP-123 hook prompt|stop|notify|tool  (Claude Code hooks; always exits 0)
   sidequest-data run APP-123 archive                   move run.json to run.archived.json; lists drop the ticket
 
+A review of a teammate's PR (sidequest crew --review) keeps its own record, review-run.json: `set` and `ran`
+choose it by the step (read, test-local, review-app, report); show, hook and archive need --review.
+
 Steps: start, implement, qa-local, ship-check, challenge, qa-review.
 States: queued, working, waiting (on you), ready (for you), failed, idle.
 
@@ -94,17 +97,21 @@ def main():
     show = commands.add_parser("show")
     show.add_argument("--json", action="store_true")
     setting = commands.add_parser("set")
-    setting.add_argument("step", choices=runs.STEPS)
+    setting.add_argument("step", choices=runs.STEPS + runs.REVIEW_STEPS)
     setting.add_argument("state", choices=runs.STATES)
     setting.add_argument("--note", default="")
     asked = commands.add_parser("ran")
-    asked.add_argument("step", choices=runs.STEPS)
+    asked.add_argument("step", choices=runs.STEPS + runs.REVIEW_STEPS)
     event = commands.add_parser("hook")
     event.add_argument("event")
     archived = commands.add_parser("archive")
     for sub in (show, setting, asked, event, archived):
         sub.add_argument("--at", help=argparse.SUPPRESS)
+    for sub in (show, event, archived):
+        sub.add_argument("--review", action="store_true", help="the review of a teammate's PR")
     options = parser.parse_args(argv)
+    review = getattr(options, "review", False) or getattr(options, "step", None) in runs.REVIEW_STEPS
+    record_name = runs.REVIEW_FILE if review else "run.json"
     key = options.key.upper()
     at = options.at or datetime.now(timezone.utc).isoformat(timespec="seconds")
     if options.command == "hook":
@@ -116,13 +123,13 @@ def main():
             except (ValueError, AttributeError):
                 message = None
             if is_key(key):
-                runs.hook(ticket_dir(key) / "run.json", options.event, at, message)
+                runs.hook(ticket_dir(key) / record_name, options.event, at, message)
         except (OSError, ValueError) as exc:
             print("sidequest-data run: " + str(exc), file=sys.stderr)
         return 0
     if not is_key(key):
         parser.error("expected a Jira key such as APP-123")
-    path = ticket_dir(key) / "run.json"
+    path = ticket_dir(key) / record_name
     try:
         if options.command == "show":
             record = runs.read(path)

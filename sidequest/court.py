@@ -22,6 +22,10 @@ ALIASES = {
 }
 
 
+# A teammate's PR is ready for review in these statuses; "In Code Review" means that a reviewer took it.
+READY_FOR_REVIEW = ("ready for code review", "code review", "in review")
+
+
 def normalise(status):
     return " ".join(str(status or "").casefold().replace("_", " ").split())
 
@@ -37,6 +41,11 @@ def stage_index(ticket):
     if index is None and ticket.prs:
         return 1 if any(p.get("wip") for p in ticket.prs) else 2
     return index
+
+
+def ready_for_review(status, assigned_me):
+    """Whether the person can review this ticket's PR: nobody took it yet, or the person did."""
+    return normalise(status) in READY_FOR_REVIEW or (stage(status) == 2 and assigned_me is True)
 
 
 def infer(ticket):

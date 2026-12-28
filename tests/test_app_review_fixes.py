@@ -230,6 +230,7 @@ class SyncFailureTests(unittest.TestCase):
                                     (collector, 'collect_prs', lambda: {'enabled': True, 'open_prs': []}),
                                     (collector, 'collect_jira', lambda prs=(): {'enabled': True, 'jira_available': True,
                                                                                 'tickets': []}),
+                                    (collector, 'collect_reviews', lambda: {'enabled': True, 'prs': []}),
                                     (collector.client, 'search', lambda *args: [])):
             patcher = patch.object(target, name, value)
             patcher.start()

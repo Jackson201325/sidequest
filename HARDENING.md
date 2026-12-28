@@ -946,6 +946,17 @@ the ship-check review subagent uses model "opus" with effort "medium". This repl
 defaults. The reviewer and the challenger are no longer a stronger model; they stay independent because each
 starts without the worker's session. Configured commands do not change. Verification: bin/check.
 
+2026-12-22: sidequest-review. tests/test_profiles.py failed first (the skill list had no `review`). New skill to
+review a teammate's PR: detached review worktree, tests always run locally, the PR's new tests must fail on the base
+code, comments only drafted. Verification: bin/check.
+
 2026-12-23: Crew on Opus 5.6. tests/test_wiring.py and tests/test_crew.py failed first. The manager, the workers
 and the challenger now default to `claude --model claude-opus-5-6 --effort medium`, and the ship-check prompt names
 Opus 5.6. Configured commands do not change. Verification: bin/check.
+
+2026-12-28: Code reviews. tests/test_reviews.py and ticket-tui/test_reviews_tab.py failed first. New read-only
+snapshot source `reviews`, dashboard lane 8 and `sidequest crew --review KEY`. A failed source keeps its data and
+date; an unknown ticket key drops out alone. The fetch writes only refs/sidequest/review/N, and an existing folder that
+is not a review worktree is refused. Fork PRs are not started. Space n is refused in the lane, so a teammate's ticket is
+never moved. Reviewers post nothing. RULES.md now says to double-check, and to look for missing context, before calling
+something wrong. Verification: bin/check.

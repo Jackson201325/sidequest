@@ -269,20 +269,26 @@ class DetailViews:
                 versions.append((str(path), None, None))
         return tuple(versions)
 
-    def run_record(self, key, plans):
-        """The ticket's crew worker record, or None; cached until the file changes."""
-        path = plans / key / "run.json"
+    def run_record(self, key, plans, name="run.json"):
+        """The ticket's crew worker record (or its review record), or None; cached until the file changes."""
+        path = plans / key / name
         version = self.run_version([path])[0][1:]
-        cached = self.runs_cache.get(key)
+        cached = self.runs_cache.get((key, name))
         if not cached or cached[0] != version:
             try:
                 cached = (version, runs.read(path) if version[0] is not None else None)
             except (OSError, ValueError):
                 cached = (version, None)
-            self.runs_cache[key] = cached
+            self.runs_cache[(key, name)] = cached
         return cached[1]
 
+    def review_record(self, ticket, plans):
+        return self.run_record(ticket.key, plans, runs.REVIEW_FILE)
+
     def agent_line(self, ticket, plans):
+        if ticket.review:
+            record = self.review_record(ticket, plans)
+            return ["Reviewer " + runs.glyph(record["state"], self.frame) + " " + runs.summary(record, now())] if record else []
         record = self.run_record(ticket.key, plans)
         if not record:
             return []
@@ -320,6 +326,8 @@ class DetailViews:
         """One ticket's whole crew story, newest change first."""
         if not ticket:
             return plain("No tickets in this view.")
+        if ticket.review:
+            return self.review_rows(ticket, plans)
         record = self.run_record(ticket.key, plans)
         questions_line = f"Unanswered questions: {self.open_question_count(ticket, plans)}"
         if not record:
@@ -342,11 +350,29 @@ class DetailViews:
         rows += plain("", questions_line,
                       "w goes to the worker's pane to answer or steer it.  Restart it: sidequest crew " + ticket.key + " --again",
                       "Ask the manager about every ticket: sidequest crew")
-        rows += [Row(""), Row("HISTORY", "heading")]
+        return rows + self.history_rows(record)
+
+    @staticmethod
+    def history_rows(record):
+        rows = [Row(""), Row("HISTORY", "heading")]
         for entry in reversed(record.get("history") or []):
             line = f"{readable_date(entry.get('at')):<18} {entry.get('step')} · {runs.LABELS.get(entry.get('state'), '?')}"
             rows.append(Row(line + (f"  {entry['note']}" if entry.get("note") else "")))
         return rows
+
+    def review_rows(self, ticket, plans):
+        """The AI tab of a teammate's PR: the reviewer's steps, state and history."""
+        record = self.review_record(ticket, plans)
+        if not record:
+            return plain(f"No reviewer for {ticket.key} yet. Space c starts one.",
+                         "It checks the PR locally and on its review app, then drafts comments. You decide what to post.")
+        rows = [Row("REVIEW", "heading"),
+                Row(runs.track(record["step"], record["state"], self.frame, runs.REVIEW_STEPS)),
+                Row(runs.summary(record, now()), "current" if record["state"] in ("waiting", "failed", "ready") else "plain")]
+        report = plans / ticket.key / "code-review.md"
+        if report.is_file():
+            rows.append(Row("Report: " + str(report)))
+        return rows + plain("", "w goes to the reviewer's pane.") + self.history_rows(record)
 
     def open_question_count(self, ticket, plans):
         """Questions without an answer yet (not asked, or asked and waiting)."""

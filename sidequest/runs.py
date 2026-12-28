@@ -13,6 +13,9 @@ import re
 import tempfile
 
 STEPS = ("start", "implement", "qa-local", "ship-check", "challenge", "qa-review")
+# A teammate's PR review keeps its own steps in its own file, so it never enters the ticket's pipeline.
+REVIEW_STEPS = ("read", "test-local", "review-app", "report")
+REVIEW_FILE = "review-run.json"
 STATES = ("queued", "working", "waiting", "ready", "failed", "idle")
 LABELS = {"queued": "queued", "working": "working", "waiting": "waiting on you",
           "ready": "ready for you", "failed": "failed", "idle": "idle"}
@@ -31,13 +34,17 @@ def clean(text):
     return " ".join(str(text or "").split())
 
 
+def steps_for(path):
+    return REVIEW_STEPS if path.name == REVIEW_FILE else STEPS
+
+
 def read(path):
     """The record, or None when there is none. A damaged file raises ValueError."""
     try:
         data = json.loads(path.read_text())
     except FileNotFoundError:
         return None
-    if not isinstance(data, dict) or data.get("state") not in STATES or data.get("step") not in STEPS:
+    if not isinstance(data, dict) or data.get("state") not in STATES or data.get("step") not in steps_for(path):
         raise ValueError("Damaged run record " + str(path))
     return data
 
@@ -51,12 +58,12 @@ def _write(path, record):
     os.replace(temporary, path)
 
 
-def finished_step(record, step, state):
+def finished_step(record, step, state, steps=STEPS):
     """The step this update finishes: the same step set ready, or the earlier step the worker moves on from."""
     if state == "ready":
         return step
     earlier = record.get("step")
-    if earlier in STEPS and STEPS.index(step) > STEPS.index(earlier) and record.get("state") != "failed":
+    if earlier in steps and steps.index(step) > steps.index(earlier) and record.get("state") != "failed":
         return earlier
     return None
 
@@ -64,12 +71,13 @@ def finished_step(record, step, state):
 def update(path, key, step, state, note, at, version=None, change=None):
     """version fingerprints the worktree's code; with it, a finished step is counted under "finished".
     change fingerprints only the ticket's own diff from its base, so a base update leaves it equal."""
-    if step not in STEPS:
-        raise ValueError("Unknown step " + repr(step) + "; known: " + ", ".join(STEPS))
+    steps = steps_for(path)
+    if step not in steps:
+        raise ValueError("Unknown step " + repr(step) + "; known: " + ", ".join(steps))
     if state not in STATES:
         raise ValueError("Unknown state " + repr(state) + "; known: " + ", ".join(STATES))
     record = read(path) or {"key": key.upper(), "history": []}
-    done = finished_step(record, step, state) if version else None
+    done = finished_step(record, step, state, steps) if version else None
     if done:
         finished = record.setdefault("finished", {})
         finished[done] = {"count": finished.get(done, {}).get("count", 0) + 1, "version": version, "at": at}
@@ -87,7 +95,7 @@ def archive(path):
     Returns the archive path, or None when there is no record."""
     if read(path) is None:
         return None
-    target = path.with_name("run.archived.json")
+    target = path.with_name(path.stem + ".archived.json")
     os.replace(path, target)
     return target
 
@@ -141,11 +149,11 @@ def glyph(state, frame):
     return {"queued": "◌", "ready": "✓", "failed": "✗", "idle": "◇"}[state]
 
 
-def track(step, state, frame):
+def track(step, state, frame, steps=STEPS):
     """'✓ start  ✓ implement  ⠹ qa-local  · ship-check  · qa-review'"""
-    current = STEPS.index(step)
+    current = steps.index(step)
     return "  ".join(("✓" if i < current else glyph(state, frame) if i == current else "·") + " " + name
-                     for i, name in enumerate(STEPS))
+                     for i, name in enumerate(steps))
 
 
 def age(updated, clock):

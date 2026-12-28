@@ -12,6 +12,9 @@
                                     stops when it needs you or is ready; after a ready ship-check it
                                     starts the challenger (crew.challenge_command, default Opus),
                                     which assumes the work is wrong and checks it before you ship
+  sidequest crew --review APP-1     review a teammate's PR from the dashboard's Code reviews lane (8): a reviewer
+                                    starts in a detached worktree (review-APP-1), checks the PR locally and on its
+                                    review app, and drafts comments for you; without a key, prints that list
   sidequest crew --status           every worker's step and state, the ones waiting on you first, with
                                     what the dashboard shows ([shown: ...]) and any ⚠ conflict line;
                                     tickets hidden in the dashboard (Space h) are left out and counted
@@ -95,6 +98,31 @@ def snapshot_prs(keys):
     return found
 
 
+def snapshot_reviews():
+    """{key: listed PRs} of the Code reviews lane, from the last published snapshot."""
+    try:
+        prs = SnapshotStore(SNAPSHOTS).read()['sources'].get('reviews', {}).get('prs', [])
+    except (OSError, ValueError, AttributeError):
+        return {}
+    found, left_out = {}, hidden.keys(HIDDEN_DB)
+    for pr in prs:
+        if pr.get('ticket') not in left_out:
+            found.setdefault(pr.get('ticket'), []).append(pr)
+    return found
+
+
+def review_lines(prs, clock):
+    lines = []
+    for key, listed in prs.items():
+        try:
+            record = runs.read(tickets_dir() / key / runs.REVIEW_FILE)
+        except (OSError, ValueError):
+            record = None
+        lines += [f"{key}  #{pr['number']}  {pr.get('author') or '?'}  {pr.get('title') or ''}"
+                  + (f"  [{runs.summary(record, clock)}]" if record else '') for pr in listed]
+    return lines or ['No teammate PR is ready for a review in the last snapshot']
+
+
 def shared_view(record, tickets, prs):
     facts = reconcile.from_jira(tickets.get(record['key']), prs.get(record['key']))
     return facts, (reconcile.view(facts, record) if facts else None)
@@ -172,15 +200,17 @@ def worker_launcher(flow, worker, data, agent='worker'):
     from sidequest.terminal import TmuxTerminal, agent_argv, agent_display_name
 
     def launch(key, path, prompt):
-        flow.agent_command = crew.worker_command(worker, key, data, SIDEQUEST)
+        review = agent == 'review'
+        flow.agent_command = crew.worker_command(worker, key, data, None if review else SIDEQUEST, review)
+        title = 'review-' + key if review else key
         terminal = getattr(flow, 'terminal', None)
         if isinstance(terminal, TmuxTerminal):
             argv, role = agent_argv(prompt, flow.agent_command), f'crew-{agent}:{key}'
             reused = tmux.role_pane(terminal.run, terminal.session, role) is not None
-            tmux.start_agent(terminal.run, key, path, argv, True, terminal.session,
+            tmux.start_agent(terminal.run, title, path, argv, True, terminal.session,
                              agent_display_name(argv), focus=False, role=role)
             return reused
-        return flow.agent(key, path, prompt, focus=False).message
+        return flow.agent(title, path, prompt, focus=False).message
     return launch
 
 
@@ -260,6 +290,8 @@ def main():
     parser.add_argument('--status', action='store_true', help='print every worker and exit')
     parser.add_argument('--json', action='store_true',
                         help='with --status: print each worker\'s run.json record and the shared view as JSON')
+    parser.add_argument('--review', action='store_true',
+                        help="review teammates' PRs for these tickets; without keys, print the ones that are ready")
     parser.add_argument('--again', action='store_true',
                         help='start a worker even when one is recorded as running, or the ticket is with someone else')
     parser.add_argument('--dry-run', action='store_true',
@@ -290,6 +322,9 @@ def main():
         keys = [full_key(key, config.get('jira', 'projects', [])) for key in args.keys]
         if args.after_stop and not (keys and all(crew.challenge_due(read_quietly(key)) for key in keys)):
             return 0
+        if args.review and not keys:
+            print('\n'.join(review_lines(snapshot_reviews(), clock)))
+            return 0
         flow, in_shell = (None, False) if args.dry_run else workflow()
     except (RuntimeError, ValueError) as exc:
         print('sidequest crew: ' + str(exc), file=sys.stderr)
@@ -307,6 +342,19 @@ def main():
         print('sidequest crew: workers need their own windows; run this inside tmux or Herdr (sidequest up)',
               file=sys.stderr)
         return 0 if args.after_stop else 2
+    if args.review:
+        reviewer = worker_launcher(flow, config.get('crew', 'worker_command') or crew.DEFAULT_WORKER, DATA, 'review')
+        alive = pane_alive(flow)
+        try:
+            lines, skipped = crew.dispatch_reviews(
+                keys, snapshot_reviews(), lambda key, number: flow.workspace.review_worktree(key, number), tickets_dir(),
+                reviewer, DATA, clock.isoformat(timespec='seconds'), args.again, args.dry_run,
+                alive=alive and (lambda key: alive(key, 'review')))
+        except RuntimeError as exc:
+            print('sidequest crew: ' + str(exc), file=sys.stderr)
+            return 1
+        print('\n'.join(lines))
+        return 1 if skipped else 0
     launch = worker_launcher(flow, config.get('crew', 'worker_command') or crew.DEFAULT_WORKER, DATA)
     challenger = worker_launcher(flow, config.get('crew', 'challenge_command') or crew.DEFAULT_CHALLENGER, DATA,
                                  'challenger')

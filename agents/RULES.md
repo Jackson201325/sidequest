@@ -43,6 +43,14 @@ project's relevant checks. Keep unrelated uncommitted files and hunks untouched.
 Commit only authorized, ticket-scoped work. No attribution trailers or generated-by
 text in commits, PRs or comments. Review the complete branch diff before publishing.
 
+Before you say that something is wrong (in a teammate's PR, a ticket, a plan or existing
+code), double-check it. You were not part of every conversation, so the person may know
+something that you do not. Look for the reason first: the ticket and its comments, linked
+tickets, the PR body and threads, Git history of those lines, questions.md, meetings.md
+and the team chat. Then try to prove the problem with a failing input. State what you
+checked and what context you could not find. Without proof, ask a question ("Is this
+intended? I expected X because Y") instead of calling it a defect.
+
 Draft remote changes for review. Ask before pushing, opening a PR, posting replies,
 changing Jira status or assigning reviewers unless the current user has explicitly
 authorized that action. Never merge, deploy, force-push or push to a protected branch.
