@@ -42,12 +42,25 @@ class AppBookingTests(unittest.TestCase):
                'required_files': '.env', **extra}
         (self.root / 'config.json').write_text(json.dumps({'app': app}))
 
-    def sqapp(self, where, *args):
+    def env(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(('SIDEQUEST_', 'GIT_'))}
         env.update(SIDEQUEST_CONFIG=str(self.root / 'config.json'), XDG_STATE_HOME=str(self.state),
-                   PYTHONDONTWRITEBYTECODE='1')
-        return subprocess.run([sys.executable, '-B', str(ROOT / 'bin/sqapp'), *args], cwd=where, env=env,
+                   SIDEQUEST_TICKETS_DIR=str(self.root / 'tickets'), PYTHONDONTWRITEBYTECODE='1')
+        return env
+
+    def sqapp(self, where, *args):
+        return subprocess.run([sys.executable, '-B', str(ROOT / 'bin/sqapp'), *args], cwd=where, env=self.env(),
                               capture_output=True, text=True)
+
+    def worker(self, where, *args, message=None):
+        """Run `sidequest-data run APP-2 ...` in a worktree; returns the record's (state, note)."""
+        run = [sys.executable, '-B', str(ROOT / 'bin/sidequest-data'), 'run', 'APP-2']
+        subprocess.run([*run, *args], cwd=where, env=self.env(), check=True, capture_output=True, text=True,
+                       input=json.dumps({'last_assistant_message': message}))
+        shown = subprocess.run([*run, 'show', '--json'], cwd=where, env=self.env(), check=True,
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        record = json.loads(shown.stdout)
+        return record['state'], record['note']
 
     def lock(self):
         return self.state / 'sidequest' / 'app.lock'
@@ -106,6 +119,30 @@ class AppBookingTests(unittest.TestCase):
         self.sqapp(self.a)
         waited = self.sqapp(self.b, '--wait')
         self.assertEqual(waited.returncode, 75)
+
+    def test_a_worker_that_ends_its_turn_while_it_waits_for_the_app_is_not_idle(self):
+        report, waiting = 'The app is busy. I continue when it is free.', ('working', 'Waiting for the shared app')
+        self.sqapp(self.a)
+        wait = subprocess.Popen([sys.executable, '-B', str(ROOT / 'bin/sqapp'), '--wait'], cwd=self.b, env=self.env(),
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(wait.stdout.close)
+        self.addCleanup(wait.wait)
+        self.addCleanup(wait.kill)
+        self.assertIn('waiting for APP-1-totals', wait.stdout.readline())
+        self.worker(self.b, 'set', 'qa-local', 'working')
+        self.assertEqual(self.worker(self.b, 'hook', 'stop', message=report), waiting)
+        self.assertEqual(self.worker(self.b, 'hook', 'notify'), waiting)
+        self.assertEqual(self.worker(self.b, 'hook', 'tool'), ('working', ''))
+        self.assertEqual(self.worker(self.b, 'hook', 'stop', message=report), waiting)
+        self.assertEqual(self.worker(self.b, 'hook', 'prompt'), ('working', ''))
+        self.assertEqual(self.worker(self.a, 'hook', 'stop', message=report)[0], 'idle')
+        self.worker(self.b, 'set', 'qa-local', 'working')
+        self.assertEqual(self.worker(self.b, 'hook', 'stop', message='Which data should I use?'),
+                         ('waiting', 'Which data should I use?'))
+        wait.kill()
+        wait.wait()
+        self.worker(self.b, 'set', 'qa-local', 'working')
+        self.assertEqual(self.worker(self.b, 'hook', 'stop', message=report)[0], 'idle')
 
     def test_a_failed_switch_releases_the_booking(self):
         self.configure(fail=3)

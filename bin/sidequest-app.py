@@ -21,7 +21,7 @@ import shlex
 import subprocess
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sidequest.project_flag import take
@@ -149,6 +149,11 @@ def main():
         print(f"sqapp: {here} has no {', '.join(missing)}; copy it from the main checkout first", file=sys.stderr)
         return 1
 
+    with app_booking.waiting(here) if options.wait else nullcontext():
+        return take_app(here, url, options)
+
+
+def take_app(here, url, options):
     start, said = time.monotonic(), 0.0
     wait = app_booking.minutes('wait_minutes', 9) * 60
     while True:

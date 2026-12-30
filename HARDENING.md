@@ -960,3 +960,7 @@ date; an unknown ticket key drops out alone. The fetch writes only refs/sideques
 is not a review worktree is refused. Fork PRs are not started. Space n is refused in the lane, so a teammate's ticket is
 never moved. Reviewers post nothing. RULES.md now says to double-check, and to look for missing context, before calling
 something wrong. Verification: bin/check.
+
+2026-12-28: Worker status notes. tests/test_runs.py and tests/test_app_booking.py failed first. A note kept from a
+worker's last message no longer loses its inline code. A worker that ends its turn while its `sqapp --wait` runs shows as
+working ("Waiting for the shared app"), not idle; a killed wait leaves no mark. Verification: bin/check.
