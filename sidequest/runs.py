@@ -25,9 +25,13 @@ HISTORY = 50
 SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 ACTIVE = ("working", "queued", "waiting")
 HOOK_NOTES = {"stop": "The worker ended its turn and waits for you",
-              "notify": "The worker asks for permission or input"}
+              "notify": "The worker asks for permission or input",
+              "app": "Waiting for the shared app"}
 NOTE_LIMIT = 200
 QUESTION = re.compile(r"[^.!?]*\?(?=[\s)\"'*_]|$)")
+# Punctuation in inline code is swapped for private characters, so it never reads as a question or as markup.
+CODE_MARKS = {ord(mark): 0xE000 + ord(mark) for mark in ".!?*_#>-"}
+CODE_BACK = {private: mark for mark, private in CODE_MARKS.items()}
 
 
 def clean(text):
@@ -101,7 +105,7 @@ def archive(path):
 
 
 def _plain(text):
-    return clean(re.sub(r"[*_]{2}|^[#>\-*\s]+", "", text))[:NOTE_LIMIT]
+    return clean(re.sub(r"[*_]{2}|^[#>\-*\s]+", "", text)).translate(CODE_BACK)[:NOTE_LIMIT]
 
 
 def ended_turn(message):
@@ -109,7 +113,7 @@ def ended_turn(message):
     paragraphs (outside code and quotes) waits for the person with that question; anything else is a status
     report: idle, with its first line. No text: (waiting, the hook's note), as nothing tells them apart."""
     text = re.sub(r"```.*?(```|$)", "", str(message or ""), flags=re.S)
-    text = re.sub(r"`[^`\n]*`", "", text)
+    text = re.sub(r"`([^`\n]*)`", lambda code: code[1].translate(CODE_MARKS), text)
     blocks = [b for b in re.split(r"\n\s*\n", text) if b.strip() and not b.lstrip().startswith(">")]
     if not blocks:
         return "waiting", HOOK_NOTES["stop"]
@@ -120,22 +124,29 @@ def ended_turn(message):
     return "idle", _plain(next((line for line in lines if not line.lstrip().startswith("#")), lines[0]))
 
 
-def hook(path, event, at, message=None):
+def hook(path, event, at, message=None, app_wait=False):
     """Apply a Claude Code hook event. A turn that ends while working asks the person something (waiting)
-    or only reports (idle); message is the hook input's last_assistant_message. A state the worker
+    or only reports (idle); message is the hook input's last_assistant_message. app_wait: its `sqapp --wait`
+    still runs, so a turn that only reports keeps working. A state the worker
     reported itself (ready, failed, waiting) is kept. A tool that runs after a permission request means the
     person allowed it, so the worker works again. No record: no change."""
     record = read(path)
     if not record:
         return None
     state = record["state"]
+    app_note = state == "working" and record.get("note") == HOOK_NOTES["app"]
+    if app_note and event in ("prompt", "tool"):
+        return update(path, record["key"], record["step"], "working", "", at)
     if event == "prompt" and state != "working":
         return update(path, record["key"], record["step"], "working", "", at)
     if event == "tool" and state == "waiting" and record.get("note") == HOOK_NOTES["notify"]:
         return update(path, record["key"], record["step"], "working", "", at)
     if event == "stop" and state in ("working", "queued"):
-        return update(path, record["key"], record["step"], *ended_turn(message), at)
-    if event == "notify" and state in ("working", "queued"):
+        state, note = ended_turn(message)
+        if state == "idle" and app_wait:
+            state, note = "working", HOOK_NOTES["app"]
+        return update(path, record["key"], record["step"], state, note, at)
+    if event == "notify" and state in ("working", "queued") and not app_note:
         return update(path, record["key"], record["step"], "waiting", HOOK_NOTES[event], at)
     return record
 

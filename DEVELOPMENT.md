@@ -240,7 +240,9 @@ sidequest/runs.py owns run.json (written only by `sidequest-data run`); Claude C
 UserPromptSubmit/Stop/Notification/PostToolUse hooks through `--settings`, and a hook always exits 0 and
 never overrides a state the worker reported. The Stop hook reads Claude Code's last_assistant_message
 (runs.ended_turn): a question in its last three paragraphs, outside code and quotes, is waiting with that
-question; anything else is idle with its first line; no message keeps the old waiting note. PostToolUse ("hook tool") only clears the waiting state a
+question; anything else is idle with its first line; no message keeps the old waiting note. Inline code stays in the note, but its
+punctuation never makes a question. A report while the worktree's `sqapp --wait` runs stays working: sqapp holds a flock in
+the state folder's app-waiting/ (app_booking.waiting) that ends with the process. PostToolUse ("hook tool") only clears the waiting state a
 permission Notification set, because a tool that runs after it means the person allowed it. The worker
 prompt tells the worker that a workflow's Finish reply is not a stop, so start and implement flow into
 the next step without the person. dispatch takes alive(key, agent) (tmux.role_pane in tmux, else

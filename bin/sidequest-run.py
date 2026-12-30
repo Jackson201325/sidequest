@@ -19,6 +19,7 @@ States: queued, working, waiting (on you), ready (for you), failed, idle.
 
 The Stop hook reads Claude Code's last_assistant_message: a turn whose end asks a question is
 waiting, with the question as the note; a turn that only reports is idle, with its first line.
+It stays working while the worktree's `sqapp --wait` still runs.
 
 Run from the ticket's worktree, `set` also counts finished steps under "finished": a step finishes when it
 is set ready or the worker moves on to a later step. Each count keeps a fingerprint of the code (commit,
@@ -35,7 +36,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from sidequest import config, hidden, runs
+from sidequest import app_booking, config, hidden, runs
 from sidequest.qa import ticket_dir, tickets_dir
 from sidequest.ticket_keys import is_key
 
@@ -75,6 +76,14 @@ def change_version(folder=".", base=None):
         return _add_untracked(hashlib.sha1(patch.split(b" ")[0]), folder)
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
+
+
+def waits_for_app():
+    try:
+        top = _git(".", "rev-parse", "--show-toplevel").decode().strip()
+        return app_booking.is_waiting(Path(top).resolve())
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return False
 
 
 def main():
@@ -123,7 +132,8 @@ def main():
             except (ValueError, AttributeError):
                 message = None
             if is_key(key):
-                runs.hook(ticket_dir(key) / record_name, options.event, at, message)
+                runs.hook(ticket_dir(key) / record_name, options.event, at, message,
+                          app_wait=options.event == "stop" and waits_for_app())
         except (OSError, ValueError) as exc:
             print("sidequest-data run: " + str(exc), file=sys.stderr)
         return 0

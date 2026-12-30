@@ -3,6 +3,9 @@
 The lock line is '<worktree path>\\t<booked epoch>\\t<last active epoch>' in the state folder,
 so each configuration (and its XDG_STATE_HOME) has its own booking.
 """
+from contextlib import contextmanager
+import fcntl
+import hashlib
 import time
 from pathlib import Path
 
@@ -12,6 +15,31 @@ from sidequest.ticket_keys import ticket_key
 
 def lock_path():
     return config.STATE_DIR / 'app.lock'
+
+
+def _wait_path(worktree):
+    return config.STATE_DIR / 'app-waiting' / hashlib.sha1(str(worktree).encode()).hexdigest()[:16]
+
+
+@contextmanager
+def waiting(worktree):
+    """Mark that this worktree waits for the app. The system drops the lock when the process ends, however it ends."""
+    path = _wait_path(worktree)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, 'w') as handle:
+        fcntl.flock(handle, fcntl.LOCK_SH)
+        yield
+
+
+def is_waiting(worktree):
+    try:
+        with open(_wait_path(worktree)) as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    return False
 
 
 def minutes(name, default):

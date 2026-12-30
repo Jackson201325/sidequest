@@ -107,6 +107,20 @@ class RunCommandTests(unittest.TestCase):
                 self.run_cmd("DEMO-9", "hook", "notify")
                 self.assertEqual(self.show()["state"], "idle")
 
+    def test_a_note_keeps_the_words_in_code_marks_without_reading_them_as_a_question(self):
+        for message, state, note in (
+                ("The PR merges cleanly with today's `main`, and `paid?` is covered.", "idle",
+                 "The PR merges cleanly with today's main, and paid? is covered."),
+                ("Pushed at head `ab12cd3`.", "idle", "Pushed at head ab12cd3."),
+                ("`__init__` is fixed.", "idle", "__init__ is fixed."),
+                ("Specs pass. Should `app/a.rb` call `paid?` or `sold!` here?", "waiting",
+                 "Should app/a.rb call paid? or sold! here?")):
+            with self.subTest(note=note):
+                self.run_cmd("DEMO-9", "set", "implement", "working")
+                self.stop(message)
+                record = self.show()
+                self.assertEqual((record["state"], record["note"]), (state, note))
+
     def test_a_turn_that_asks_the_person_waits_with_the_question_as_its_note(self):
         for message, question in (
                 ("I need the order IDs to reproduce it. Which order IDs should I use?", "Which order IDs should I use?"),
